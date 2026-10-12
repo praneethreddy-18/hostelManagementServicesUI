@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { 
   Zap, 
@@ -27,7 +28,7 @@ export default function Subscription() {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    fetch('http://localhost:5121/api/Dashboard/stats', {
+    fetch(`${API_BASE_URL}/api/Dashboard/stats`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(res => res.json())

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Download, CheckCircle2, ShieldCheck, Building2, User } from 'lucide-react';
@@ -13,7 +14,7 @@ export default function PublicReceipt() {
   useEffect(() => {
     if (!paymentId) return;
 
-    fetch(`http://localhost:5121/api/Payments/public-receipt/${paymentId}`)
+    fetch(`${API_BASE_URL}/api/Payments/public-receipt/${paymentId}`)
       .then(res => {
         if (!res.ok) throw new Error('Receipt not found or could not be loaded.');
         return res.json();

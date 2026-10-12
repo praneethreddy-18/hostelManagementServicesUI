@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useState, useEffect } from 'react';
 import { 
   UtensilsCrossed, 
@@ -42,7 +43,7 @@ export default function MessHeadcount() {
   const fetchHostels = async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5121/api/Hostels', {
+      const res = await fetch(`${API_BASE_URL}/api/Hostels`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -62,7 +63,7 @@ export default function MessHeadcount() {
   const fetchHeadcount = async (hostelId: string) => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5121/api/Meals/headcount/hostel/${hostelId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Meals/headcount/hostel/${hostelId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {

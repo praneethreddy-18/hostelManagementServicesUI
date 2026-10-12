@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Sparkles, ShieldAlert, Building2, Check, Plus, Trash2, Save, AlertCircle, FileText } from 'lucide-react';
 
@@ -61,7 +62,7 @@ export default function FacilitiesAndRules() {
   const fetchHostels = async () => {
     try {
       setLoading(true);
-      const res = await fetch('http://localhost:5121/api/Hostels', {
+      const res = await fetch(`${API_BASE_URL}/api/Hostels`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       if (res.ok) {
@@ -148,7 +149,7 @@ export default function FacilitiesAndRules() {
         termsAndConditions: termsText
       };
 
-      const res = await fetch(`http://localhost:5121/api/Hostels/${selectedHostelId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Hostels/${selectedHostelId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

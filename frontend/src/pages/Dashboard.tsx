@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Users, Home, Grid, CreditCard, Activity, ArrowUpRight, LogOut, Building2, BedDouble, Sparkles, Crown, Wrench, UtensilsCrossed, UserCog, Edit3, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -39,7 +40,7 @@ export default function Dashboard() {
     }
     
     // Fetch real profile from Auth/me
-    fetch('http://localhost:5121/api/Auth/me', {
+    fetch(`${API_BASE_URL}/api/Auth/me`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(res => res.ok ? res.json() : null)
@@ -56,7 +57,7 @@ export default function Dashboard() {
       });
 
     // Fetch Dashboard Stats
-    fetch('http://localhost:5121/api/Dashboard/stats', {
+    fetch(`${API_BASE_URL}/api/Dashboard/stats`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(res => res.json())
@@ -69,7 +70,7 @@ export default function Dashboard() {
     setSavingProfile(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5121/api/Auth/profile', {
+      const res = await fetch(`${API_BASE_URL}/api/Auth/profile`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -100,7 +101,7 @@ export default function Dashboard() {
     setSavingPassword(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5121/api/Auth/change-password', {
+      const res = await fetch(`${API_BASE_URL}/api/Auth/change-password`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

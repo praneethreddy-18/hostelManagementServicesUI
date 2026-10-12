@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CreditCard, Home, LogOut, CheckCircle2, Clock, Download, Sparkles, ShieldAlert, Building2, Wrench, AlertTriangle, Plus, UtensilsCrossed, Coffee, Sun, Moon, Check, X } from 'lucide-react';
@@ -24,7 +25,7 @@ export default function ResidentPortal() {
 
   const fetchMeals = async (candidateId: string, token: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Meals/today/${candidateId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Meals/today/${candidateId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -38,7 +39,7 @@ export default function ResidentPortal() {
 
   const fetchComplaints = async (candidateId: string, token: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Complaints/candidate/${candidateId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Complaints/candidate/${candidateId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) setComplaints(await res.json());
@@ -54,7 +55,7 @@ export default function ResidentPortal() {
       }
 
       // Fetch Profile
-      const resProfile = await fetch('http://localhost:5121/api/Candidates/profile', {
+      const resProfile = await fetch(`${API_BASE_URL}/api/Candidates/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -66,7 +67,7 @@ export default function ResidentPortal() {
       setProfile(profileData);
 
       // Fetch Payments for this Candidate
-      const resPayments = await fetch(`http://localhost:5121/api/Payments/candidate/${profileData.candidateId}`, {
+      const resPayments = await fetch(`${API_BASE_URL}/api/Payments/candidate/${profileData.candidateId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -96,7 +97,7 @@ export default function ResidentPortal() {
     setUpdatingMeal(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5121/api/Meals/attendance', {
+      const res = await fetch(`${API_BASE_URL}/api/Meals/attendance`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -128,7 +129,7 @@ export default function ResidentPortal() {
     setSubmittingComplaint(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5121/api/Complaints', {
+      const res = await fetch(`${API_BASE_URL}/api/Complaints`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -158,7 +159,7 @@ export default function ResidentPortal() {
 
   const handlePay = async (paymentId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Payments/${paymentId}/pay`, {
+      const res = await fetch(`${API_BASE_URL}/api/Payments/${paymentId}/pay`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${localStorage.getItem('token')}`

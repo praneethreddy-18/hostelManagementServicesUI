@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Plus, Layers, BedDouble } from 'lucide-react';
 
@@ -22,7 +23,7 @@ export default function RoomsBeds() {
 
   const fetchHostels = async () => {
     try {
-      const res = await fetch('http://localhost:5121/api/Hostels', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Hostels`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) {
         const data = await res.json();
         setHostels(data);
@@ -36,7 +37,7 @@ export default function RoomsBeds() {
 
   const fetchFloors = async (hostelId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Floors/hostel/${hostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Floors/hostel/${hostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) {
         const floorData = await res.json();
         setFloors(floorData);
@@ -48,7 +49,7 @@ export default function RoomsBeds() {
 
   const fetchRooms = async (floorId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Rooms/floor/${floorId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Rooms/floor/${floorId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) {
         const roomData = await res.json();
         setRoomsByFloor(prev => ({ ...prev, [floorId]: roomData }));
@@ -60,7 +61,7 @@ export default function RoomsBeds() {
 
   const fetchBeds = async (roomId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Beds/room/${roomId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Beds/room/${roomId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) {
         const bedData = await res.json();
         setBedsByRoom(prev => ({ ...prev, [roomId]: bedData }));
@@ -80,7 +81,7 @@ export default function RoomsBeds() {
   const handleAddFloor = async (e: any) => {
     e.preventDefault();
     try {
-      const res = await fetch(`http://localhost:5121/api/Floors`, {
+      const res = await fetch(`${API_BASE_URL}/api/Floors`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: JSON.stringify({ name: floorName, hostelId: selectedHostel })
@@ -96,7 +97,7 @@ export default function RoomsBeds() {
   const handleAddRoom = async (e: any) => {
     e.preventDefault();
     try {
-      const res = await fetch(`http://localhost:5121/api/Rooms`, {
+      const res = await fetch(`${API_BASE_URL}/api/Rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: JSON.stringify({ ...roomForm, floorId: selectedFloorId })
@@ -112,7 +113,7 @@ export default function RoomsBeds() {
   const handleAddBed = async (e: any) => {
     e.preventDefault();
     try {
-      const res = await fetch(`http://localhost:5121/api/Beds`, {
+      const res = await fetch(`${API_BASE_URL}/api/Beds`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: JSON.stringify({ bedNumber, roomId: selectedRoomId })

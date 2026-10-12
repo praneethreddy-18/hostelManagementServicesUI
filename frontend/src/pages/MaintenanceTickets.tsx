@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, AlertCircle, Building2, Phone, User, Check, RefreshCw } from 'lucide-react';
 
@@ -26,7 +27,7 @@ export default function MaintenanceTickets() {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      const resHostel = await fetch('http://localhost:5121/api/Hostels', {
+      const resHostel = await fetch(`${API_BASE_URL}/api/Hostels`, {
         headers: { Authorization: `Bearer ${token}` }
       });
 
@@ -49,7 +50,7 @@ export default function MaintenanceTickets() {
 
   const loadComplaints = async (hostelId: string, token: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Complaints/hostel/${hostelId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Complaints/hostel/${hostelId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -74,7 +75,7 @@ export default function MaintenanceTickets() {
     setUpdatingId(complaintId);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5121/api/Complaints/${complaintId}/status`, {
+      const res = await fetch(`${API_BASE_URL}/api/Complaints/${complaintId}/status`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

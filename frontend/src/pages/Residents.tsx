@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Search, Filter, Mail, Phone, Plus, Edit2, User } from 'lucide-react';
 
@@ -30,13 +31,13 @@ export default function Residents() {
       // NOTE: Using a generic endpoint or by hostel.
       // Currently, CandidatesController has GET /hostel/{hostelId}.
       // We will fetch the first hostel and then its candidates for now.
-      const resHostel = await fetch('http://localhost:5121/api/Hostels', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const resHostel = await fetch(`${API_BASE_URL}/api/Hostels`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (resHostel.ok) {
         const hostelsData = await resHostel.json();
         if (hostelsData.length > 0) {
           const firstHostel = hostelsData[0].id;
           setSelectedHostel(firstHostel);
-          const res = await fetch(`http://localhost:5121/api/Candidates/hostel/${firstHostel}`, {
+          const res = await fetch(`${API_BASE_URL}/api/Candidates/hostel/${firstHostel}`, {
             headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
           });
           if (res.ok) setCandidates(await res.json());
@@ -52,21 +53,21 @@ export default function Residents() {
 
   const loadFloors = async (hostelId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Floors/hostel/${hostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Floors/hostel/${hostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) setFloors(await res.json());
     } catch(e){}
   };
 
   const loadRooms = async (floorId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Rooms/floor/${floorId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Rooms/floor/${floorId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) setRooms(await res.json());
     } catch(e){}
   };
 
   const loadBeds = async (roomId: string) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Beds/room/${roomId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const res = await fetch(`${API_BASE_URL}/api/Beds/room/${roomId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (res.ok) setBeds(await res.json());
     } catch(e){}
   };
@@ -79,7 +80,7 @@ export default function Residents() {
   const handleAddResident = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:5121/api/Candidates/resident', {
+      const res = await fetch(`${API_BASE_URL}/api/Candidates/resident`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -134,7 +135,7 @@ export default function Residents() {
     setSavingEdit(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5121/api/Candidates/resident/${editingCandidateId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Candidates/resident/${editingCandidateId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

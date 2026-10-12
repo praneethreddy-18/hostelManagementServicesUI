@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useState } from 'react';
 import { User, Mail, Phone, Lock, Scan, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -23,7 +24,7 @@ export default function Register() {
     setLoading(true);
     
     try {
-      const response = await fetch('http://localhost:5121/api/Auth/register-admin', {
+      const response = await fetch(`${API_BASE_URL}/api/Auth/register-admin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fullName, email, phoneNumber, password })

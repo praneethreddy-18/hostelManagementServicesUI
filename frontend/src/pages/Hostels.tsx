@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Plus, MapPin, Building2, Edit2, ShieldAlert, Sparkles, X } from 'lucide-react';
 
@@ -20,7 +21,7 @@ export default function Hostels() {
 
   const fetchHostels = async () => {
     try {
-      const res = await fetch('http://localhost:5121/api/Hostels', {
+      const res = await fetch(`${API_BASE_URL}/api/Hostels`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       if (res.ok) {
@@ -74,8 +75,8 @@ export default function Hostels() {
     e.preventDefault();
     try {
       const url = editingId 
-        ? `http://localhost:5121/api/Hostels/${editingId}` 
-        : 'http://localhost:5121/api/Hostels';
+        ? `${API_BASE_URL}/api/Hostels/${editingId}` 
+        : `${API_BASE_URL}/api/Hostels`;
       const method = editingId ? 'PUT' : 'POST';
 
       const res = await fetch(url, {

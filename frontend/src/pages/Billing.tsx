@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { DollarSign, Download, MessageSquare, Send, X, CheckCircle2, Clock, Copy, Check, FileText } from 'lucide-react';
 import { downloadReceiptPdf, generateReceiptPdf } from '../utils/receiptPdf';
@@ -32,7 +33,7 @@ export default function Billing() {
   const fetchData = async () => {
     try {
       // 1. Fetch hostels
-      const resHostel = await fetch('http://localhost:5121/api/Hostels', { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+      const resHostel = await fetch(`${API_BASE_URL}/api/Hostels`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
       if (resHostel.ok) {
         const hostels = await resHostel.json();
         if (hostels.length > 0) {
@@ -40,17 +41,17 @@ export default function Billing() {
           setActiveHostel(hostels[0]);
           
           // 2. Fetch stats for Billing header
-          const resStats = await fetch(`http://localhost:5121/api/Dashboard/stats/hostel/${firstHostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+          const resStats = await fetch(`${API_BASE_URL}/api/Dashboard/stats/hostel/${firstHostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
           if (resStats.ok) setHostelStats(await resStats.json());
 
           // 3. Fetch all candidates to get their payments
-          const resCands = await fetch(`http://localhost:5121/api/Candidates/hostel/${firstHostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+          const resCands = await fetch(`${API_BASE_URL}/api/Candidates/hostel/${firstHostelId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
           if (resCands.ok) {
             const cands = await resCands.json();
             
             let allPayments: any[] = [];
             for (const cand of cands) {
-              const resPay = await fetch(`http://localhost:5121/api/Payments/candidate/${cand.candidateId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
+              const resPay = await fetch(`${API_BASE_URL}/api/Payments/candidate/${cand.candidateId}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }});
               if (resPay.ok) {
                 const pays = await resPay.json();
                 allPayments = [...allPayments, ...pays.map((p: any) => ({ 
@@ -82,7 +83,7 @@ export default function Billing() {
 
   const handlePay = async (payment: any) => {
     try {
-      const res = await fetch(`http://localhost:5121/api/Payments/pay/${payment.paymentId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Payments/pay/${payment.paymentId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
@@ -121,15 +122,13 @@ export default function Billing() {
                        `Thank you!`;
     } else {
       generatedFilename = `Receipt_${receiptNo}_${payment.candidateName.replace(/\s+/g, '_')}.pdf`;
-      const receiptLink = `${window.location.origin}/receipt/${payment.paymentId}`;
 
       initialMessage = `Hello ${payment.candidateName},\n\n` +
                        `Your payment of $${payment.finalAmount} for ${hostelName} has been received and verified!\n\n` +
                        `📄 *Receipt Reference:* #${receiptNo}\n` +
                        `🗓️ *Billing Period:* ${billingPeriod}\n` +
                        `✅ *Status:* PAID & VERIFIED\n\n` +
-                       `📥 *Official PDF Receipt Link:*\n` +
-                       `${receiptLink}\n\n` +
+                       `Please find your official PDF payment receipt attached above.\n\n` +
                        `Thank you for your payment! For any questions, please contact hostel administration.\n` +
                        `_Powered by Hostelio Cloud_`;
     }
@@ -163,7 +162,7 @@ export default function Billing() {
         formData.append('pdfFile', pdfBlob, fileName);
       }
 
-      const res = await fetch(`http://localhost:5121/api/Payments/receipt-whatsapp/${waModal.paymentData.paymentId}`, {
+      const res = await fetch(`${API_BASE_URL}/api/Payments/receipt-whatsapp/${waModal.paymentData.paymentId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: formData
@@ -340,17 +339,17 @@ export default function Billing() {
 
             {waModal.messageType === 'received' && (
               <div style={{ marginBottom: 18 }}>
-                <div style={{ padding: '14px 18px', background: 'linear-gradient(135deg, rgba(16,185,129,0.1) 0%, rgba(6,182,212,0.1) 100%)', border: '1px solid rgba(16,185,129,0.25)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div style={{ padding: '14px 18px', background: 'linear-gradient(135deg, rgba(99,102,241,0.1) 0%, rgba(16,185,129,0.1) 100%)', border: '1px solid rgba(99,102,241,0.25)', borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, background: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
+                    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--gradient-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
                       <FileText size={22} />
                     </div>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#10b981', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <CheckCircle2 size={16} /> Official Cloud Receipt Ready
+                      <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#fff', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <CheckCircle2 size={16} color="#10b981" /> Official PDF Receipt Ready for Direct Delivery
                       </div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: 2 }}>
-                        Digital receipt link & reference included in message
+                        Click <strong>⚡ Send PDF Attachment (Meta API)</strong> below to attach and send the actual PDF file directly to resident!
                       </div>
                     </div>
                   </div>
@@ -359,18 +358,11 @@ export default function Billing() {
                       onClick={() => downloadReceipt(waModal.paymentData)} 
                       className="btn btn-glass" 
                       style={{ padding: '6px 12px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 6, borderRadius: 8, whiteSpace: 'nowrap' }}
-                      title="Download PDF copy to device"
+                      title="Download a copy to device"
                     >
                       <Download size={14} /> Download Copy
                     </button>
                   )}
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 8, padding: '10px 14px', marginTop: 10, fontSize: '0.82rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <CheckCircle2 size={16} color="#10b981" />
-                  <span>
-                    Click <strong>Open in WhatsApp</strong> below to open the resident's chat directly with the pre-filled receipt details and link. Just hit <strong>Send</strong>!
-                  </span>
                 </div>
               </div>
             )}
