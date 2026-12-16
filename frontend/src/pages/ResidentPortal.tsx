@@ -4,8 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import { CreditCard, Home, LogOut, CheckCircle2, Clock, Download, Sparkles, ShieldAlert, Building2, Wrench, AlertTriangle, Plus, UtensilsCrossed, Coffee, Sun, Moon, Check, X } from 'lucide-react';
 import Logo from '../components/Logo';
 import { downloadReceiptPdf } from '../utils/receiptPdf';
+import { useToast } from '../components/ui/ToastProvider';
+import { useConfirm } from '../components/ui/ConfirmDialog';
+import { InlineError } from '../components/ui/InlineError';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
 
 export default function ResidentPortal() {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [profile, setProfile] = useState<any>(null);
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -14,6 +20,7 @@ export default function ResidentPortal() {
   const [complaints, setComplaints] = useState<any[]>([]);
   const [showComplaintModal, setShowComplaintModal] = useState(false);
   const [newComplaint, setNewComplaint] = useState({ title: '', description: '' });
+  const [complaintErrors, setComplaintErrors] = useState<{ title?: string; description?: string }>({});
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
   const [meals, setMeals] = useState<{ breakfast: boolean; lunch: boolean; dinner: boolean } | null>(null);
   const [updatingMeal, setUpdatingMeal] = useState(false);
@@ -90,7 +97,7 @@ export default function ResidentPortal() {
   };
 
   const toggleMeal = async (mealKey: 'breakfast' | 'lunch' | 'dinner', nextVal: boolean) => {
-    if (!profile?.candidateId || !meals) return;
+    if (!profile?.candidateId || !meals || meals[mealKey] === nextVal) return;
     const previous = { ...meals };
     const updated = { ...meals, [mealKey]: nextVal };
     setMeals(updated);
@@ -112,11 +119,18 @@ export default function ResidentPortal() {
       });
       if (!res.ok) {
         setMeals(previous);
-        alert('Could not update meal preference. Please try again.');
+        const parsed = await parseApiError(res, 'Could not update meal preference. Please try again.');
+        toast.error(parsed.message, 'Update Failed');
+      } else {
+        const mealName = mealKey.charAt(0).toUpperCase() + mealKey.slice(1);
+        toast.success(
+          nextVal ? `${mealName} marked as Attending.` : `${mealName} marked as Skipping.`,
+          'Mess Preference Saved'
+        );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setMeals(previous);
-      alert('Network error while saving meal attendance.');
+      toast.error(formatNetworkError(err, 'Unable to save meal preference right now.'), 'Network Error');
     } finally {
       setUpdatingMeal(false);
     }
@@ -125,6 +139,16 @@ export default function ResidentPortal() {
   const handleRaiseComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile?.candidateId) return;
+
+    const errs: { title?: string; description?: string } = {};
+    if (newComplaint.title.trim().length < 3) {
+      errs.title = 'Please enter a short issue title (at least 3 characters).';
+    }
+    if (newComplaint.description.trim().length < 5) {
+      errs.description = 'Please describe the issue so maintenance staff can resolve it.';
+    }
+    setComplaintErrors(errs);
+    if (Object.keys(errs).length > 0) return;
 
     setSubmittingComplaint(true);
     try {
@@ -137,43 +161,61 @@ export default function ResidentPortal() {
         },
         body: JSON.stringify({
           candidateId: profile.candidateId,
-          title: newComplaint.title,
-          description: newComplaint.description
+          title: newComplaint.title.trim(),
+          description: newComplaint.description.trim()
         })
       });
 
       if (res.ok) {
         setShowComplaintModal(false);
         setNewComplaint({ title: '', description: '' });
+        setComplaintErrors({});
+        toast.success('Your maintenance ticket has been submitted to hostel staff.', 'Complaint Raised');
         await fetchComplaints(profile.candidateId, token!);
       } else {
-        const err = await res.text();
-        alert(`Error raising complaint: ${err}`);
+        const parsed = await parseApiError(res, 'Unable to submit complaint.');
+        toast.error(parsed.message, 'Submission Failed');
       }
-    } catch(e: any) {
-      alert(e.message);
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to submit complaint right now.'), 'Network Error');
     } finally {
       setSubmittingComplaint(false);
     }
   };
 
   const handlePay = async (paymentId: string) => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/Payments/${paymentId}/pay`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem('token')}`
-        }
-      });
+    const ok = await confirm({
+      title: 'Confirm Rent Payment',
+      description: 'Proceed to mark this hostel invoice as paid and generate your official receipt?',
+      confirmText: 'Complete Payment',
+      cancelText: 'Cancel',
+      variant: 'primary',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/Payments/${paymentId}/pay`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem('token')}`
+            }
+          });
 
-      if (res.ok) {
-        alert('Payment successful! Your receipt is now available.');
-        fetchData();
-      } else {
-        alert('Payment processing failed. Please try again.');
+          if (!res.ok) {
+            const parsed = await parseApiError(res, 'Payment processing failed. Please try again.');
+            toast.error(parsed.message, 'Payment Failed');
+            throw new Error(parsed.message);
+          }
+          await fetchData();
+        } catch (err: unknown) {
+          if (err instanceof TypeError) {
+            toast.error(formatNetworkError(err, 'Network error while processing payment.'), 'Network Error');
+          }
+          throw err;
+        }
       }
-    } catch {
-      alert('Network error while processing payment.');
+    });
+
+    if (ok) {
+      toast.success('Payment successful! Your official receipt is now available.', 'Payment Confirmed');
     }
   };
 
@@ -191,7 +233,22 @@ export default function ResidentPortal() {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('userRole');
+    localStorage.removeItem('hostelId');
     navigate('/login');
+  };
+
+  const handleConfirmLogout = async () => {
+    const ok = await confirm({
+      title: 'Sign Out of Resident Portal?',
+      description: 'Are you sure you want to log out of your resident account?',
+      confirmText: 'Sign Out',
+      cancelText: 'Stay Signed In',
+      variant: 'warning'
+    });
+    if (ok) {
+      toast.info('You have been signed out.', 'Signed Out');
+      handleLogout();
+    }
   };
 
   if (loading) {
@@ -220,63 +277,58 @@ export default function ResidentPortal() {
     : [];
 
   return (
-    <div style={{ minHeight: '100vh', padding: '100px 24px 60px' }}>
+    <div style={{ minHeight: '100vh', overflowX: 'clip' }}>
       
       {/* Background elements */}
       <div style={{ position: 'fixed', top: '-10%', left: '-5%', width: 500, height: 500, background: 'var(--accent-primary)', filter: 'blur(200px)', opacity: 0.1, borderRadius: '50%', zIndex: -1 }} />
       <div style={{ position: 'fixed', bottom: '-10%', right: '-5%', width: 600, height: 600, background: 'var(--accent-secondary)', filter: 'blur(150px)', opacity: 0.1, borderRadius: '50%', zIndex: -1 }} />
 
-      <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+      <div className="page-container" style={{ maxWidth: 1080, margin: '0 auto' }}>
         
-        {/* Header section */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
-              <Logo size={36} subtitle="Resident Portal" />
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', borderRadius: 100, fontSize: '0.82rem', fontWeight: 600 }}>
-                <Building2 size={14} /> {profile.hostelName || 'Hostel Resident'}
-              </div>
-            </div>
-            <h1 style={{ fontSize: '2.4rem', marginBottom: 8 }}>Welcome back, <span className="text-gradient">{profile.fullName}</span></h1>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1.05rem' }}>
-              Staying at <strong>{profile.hostelName}</strong> • Room {profile.roomNumber}, Bed {profile.bedNumber}
-            </p>
-          </div>
-          
-          <button className="btn-glass" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 20px', borderRadius: 12 }}>
-            <LogOut size={18} /> Logout
+        {/* Top App Bar */}
+        <div className="portal-topbar">
+          <Logo size={36} subtitle="Resident Portal" />
+          <button className="btn btn-glass" onClick={handleConfirmLogout} style={{ padding: '8px 14px', fontSize: '0.85rem', borderRadius: 10 }}>
+            <LogOut size={16} /> Logout
           </button>
         </div>
 
+        {/* Welcome Header */}
+        <div style={{ marginBottom: 24 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(99, 102, 241, 0.25)', color: '#a5b4fc', borderRadius: 100, fontSize: '0.78rem', fontWeight: 600, marginBottom: 10 }}>
+            <Building2 size={13} /> {profile.hostelName || 'Hostel Resident'}
+          </div>
+          <h1 style={{ fontSize: 'clamp(1.6rem, 3.2vw, 2.3rem)', marginBottom: 6 }}>Welcome back, <span className="text-gradient">{profile.fullName}</span></h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem' }}>
+            Staying at <strong>{profile.hostelName}</strong> • Room {profile.roomNumber}, Bed {profile.bedNumber}
+          </p>
+        </div>
+
         {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: 12, marginBottom: 32, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
+        <div className="portal-tabs">
           <button
             onClick={() => setActiveTab('overview')}
-            className={activeTab === 'overview' ? 'btn btn-primary' : 'btn btn-glass'}
-            style={{ padding: '8px 20px', fontSize: '0.9rem' }}
+            className={`${activeTab === 'overview' ? 'btn btn-primary' : 'btn btn-glass'} portal-tab-btn`}
           >
-            <Home size={16} /> My Stay & Payments
+            <Home size={15} /> Stay &amp; Payments
           </button>
           <button
             onClick={() => setActiveTab('facilities')}
-            className={activeTab === 'facilities' ? 'btn btn-primary' : 'btn btn-glass'}
-            style={{ padding: '8px 20px', fontSize: '0.9rem' }}
+            className={`${activeTab === 'facilities' ? 'btn btn-primary' : 'btn btn-glass'} portal-tab-btn`}
           >
-            <Sparkles size={16} /> Facilities Provided
+            <Sparkles size={15} /> Facilities
           </button>
           <button
             onClick={() => setActiveTab('terms')}
-            className={activeTab === 'terms' ? 'btn btn-primary' : 'btn btn-glass'}
-            style={{ padding: '8px 20px', fontSize: '0.9rem' }}
+            className={`${activeTab === 'terms' ? 'btn btn-primary' : 'btn btn-glass'} portal-tab-btn`}
           >
-            <ShieldAlert size={16} /> Terms & House Rules
+            <ShieldAlert size={15} /> Rules &amp; Terms
           </button>
           <button
             onClick={() => setActiveTab('complaints')}
-            className={activeTab === 'complaints' ? 'btn btn-primary' : 'btn btn-glass'}
-            style={{ padding: '8px 20px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}
+            className={`${activeTab === 'complaints' ? 'btn btn-primary' : 'btn btn-glass'} portal-tab-btn`}
           >
-            <Wrench size={16} /> Maintenance & Complaints
+            <Wrench size={15} /> Maintenance
             {complaints.filter(c => c.status === 'Open').length > 0 && (
               <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.7rem', padding: '1px 6px', borderRadius: 100, fontWeight: 700 }}>
                 {complaints.filter(c => c.status === 'Open').length}
@@ -285,50 +337,73 @@ export default function ResidentPortal() {
           </button>
           <button
             onClick={() => setActiveTab('meals')}
-            className={activeTab === 'meals' ? 'btn btn-primary' : 'btn btn-glass'}
-            style={{ padding: '8px 20px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: 6 }}
+            className={`${activeTab === 'meals' ? 'btn btn-primary' : 'btn btn-glass'} portal-tab-btn`}
           >
-            <UtensilsCrossed size={16} /> Daily Mess / Meals
+            <UtensilsCrossed size={15} /> Daily Mess / Meals
           </button>
         </div>
 
         {activeTab === 'overview' && (
           <>
             {/* Info Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 24, marginBottom: 40 }}>
+            <div className="responsive-grid-md" style={{ gap: 20, marginBottom: 28 }}>
               
-              <div className="glass-panel" style={{ padding: 30 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-                  <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Home size={24} />
-                  </div>
+              <div className="glass-panel portal-panel">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18 }}>
+                  {profile.photoUrl ? (
+                    <img
+                      src={profile.photoUrl}
+                      alt={profile.fullName}
+                      style={{ width: 50, height: 50, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--accent-primary)', flexShrink: 0 }}
+                    />
+                  ) : (
+                    <div style={{ width: 48, height: 48, borderRadius: 12, background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Home size={22} />
+                    </div>
+                  )}
                   <div>
-                    <h3 style={{ fontSize: '1.1rem', marginBottom: 4 }}>Your Room Details</h3>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Status: {profile.status}</div>
+                    <h3 style={{ fontSize: '1.08rem', marginBottom: 3 }}>Your Room &amp; KYC Details</h3>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>Status: {profile.status}</div>
                   </div>
                 </div>
                 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 11, fontSize: '0.92rem' }}>
+                  <div className="portal-kv-row" style={{ paddingBottom: 11, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Hostel</span>
-                    <span style={{ fontWeight: 600 }}>{profile.hostelName}</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>{profile.hostelName}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <div className="portal-kv-row" style={{ paddingBottom: 11, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Floor</span>
-                    <span style={{ fontWeight: 600 }}>{profile.floorName}</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>{profile.floorName}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Room</span>
-                    <span style={{ fontWeight: 600 }}>{profile.roomNumber}</span>
+                  <div className="portal-kv-row" style={{ paddingBottom: 11, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Room / Bed</span>
+                    <span style={{ fontWeight: 600, textAlign: 'right' }}>Room {profile.roomNumber} • Bed {profile.bedNumber}</span>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 12 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Bed</span>
-                    <span style={{ fontWeight: 600 }}>{profile.bedNumber}</span>
-                  </div>
+                  {profile.aadharNumber && (
+                    <div className="portal-kv-row" style={{ paddingBottom: 11, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Aadhar</span>
+                      <span style={{ fontWeight: 600, textAlign: 'right' }}>XXXX-XXXX-{String(profile.aadharNumber).slice(-4)}</span>
+                    </div>
+                  )}
+                  {(profile.aadharFrontImageUrl || profile.aadharBackImageUrl) && (
+                    <div className="portal-kv-row" style={{ paddingBottom: 11, borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Aadhar Docs</span>
+                      <span style={{ fontWeight: 600, color: '#10b981', textAlign: 'right' }}>
+                        {profile.aadharFrontImageUrl && profile.aadharBackImageUrl ? 'Front & Back Uploaded' : 'Partially Uploaded'}
+                      </span>
+                    </div>
+                  )}
+                  {profile.guardianName && (
+                    <div className="portal-kv-row" style={{ paddingBottom: 2 }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Guardian</span>
+                      <span style={{ fontWeight: 600, textAlign: 'right' }}>{profile.guardianName} ({profile.guardianPhone})</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="glass-panel" style={{ padding: 30, background: pendingPayments.length > 0 ? 'linear-gradient(135deg, rgba(245,158,11,0.05) 0%, rgba(15,23,42,0) 100%)' : 'linear-gradient(135deg, rgba(16,185,129,0.05) 0%, rgba(15,23,42,0) 100%)' }}>
+              <div className="glass-panel portal-panel" style={{ background: pendingPayments.length > 0 ? 'linear-gradient(135deg, rgba(245,158,11,0.05) 0%, rgba(15,23,42,0) 100%)' : 'linear-gradient(135deg, rgba(16,185,129,0.05) 0%, rgba(15,23,42,0) 100%)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
                   <div style={{ width: 48, height: 48, borderRadius: 12, background: pendingPayments.length > 0 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(16, 185, 129, 0.1)', color: pendingPayments.length > 0 ? '#f59e0b' : '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <CreditCard size={24} />
@@ -361,7 +436,7 @@ export default function ResidentPortal() {
             </div>
 
             {/* Today's Mess Attendance Quick Card */}
-            <div className="glass-panel" style={{ padding: 28, marginBottom: 40, border: '1px solid rgba(99,102,241,0.2)', background: 'linear-gradient(135deg, rgba(99,102,241,0.06) 0%, rgba(15,23,42,0.6) 100%)' }}>
+            <div className="glass-panel portal-panel" style={{ marginBottom: 28, border: '1px solid rgba(99,102,241,0.2)', background: 'linear-gradient(135deg, rgba(99,102,241,0.06) 0%, rgba(15,23,42,0.6) 100%)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(99,102,241,0.15)', color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -383,132 +458,99 @@ export default function ResidentPortal() {
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-                {/* Breakfast */}
-                <div style={{ 
-                  background: meals?.breakfast ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.05)', 
-                  border: `1px solid ${meals?.breakfast ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                  borderRadius: 14, 
-                  padding: '16px 20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Coffee size={22} style={{ color: meals?.breakfast ? '#10b981' : 'var(--text-secondary)' }} />
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Breakfast</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>07:30 - 09:30 AM</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+                {[
+                  { key: 'breakfast' as const, label: 'Breakfast', time: '07:30 - 09:30 AM', icon: <Coffee size={22} />, active: meals?.breakfast },
+                  { key: 'lunch' as const, label: 'Lunch', time: '12:30 - 02:30 PM', icon: <Sun size={22} />, active: meals?.lunch },
+                  { key: 'dinner' as const, label: 'Dinner', time: '07:30 - 10:00 PM', icon: <Moon size={22} />, active: meals?.dinner }
+                ].map(item => (
+                  <div key={item.key} style={{
+                    background: item.active ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.06)',
+                    border: `1px solid ${item.active ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.22)'}`,
+                    borderRadius: 14,
+                    padding: '16px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span style={{ color: item.active ? '#10b981' : '#f87171' }}>{item.icon}</span>
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>{item.label}</div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{item.time}</div>
+                        </div>
+                      </div>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: item.active ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)',
+                        color: item.active ? '#10b981' : '#f87171'
+                      }}>
+                        {item.active ? 'ATTENDING' : 'SKIPPING'}
+                      </span>
                     </div>
-                  </div>
-                  <button
-                    disabled={updatingMeal}
-                    onClick={() => toggleMeal('breakfast', !meals?.breakfast)}
-                    style={{
-                      border: 'none',
-                      background: meals?.breakfast ? '#10b981' : 'rgba(255,255,255,0.1)',
-                      color: meals?.breakfast ? '#fff' : 'var(--text-secondary)',
-                      padding: '6px 14px',
-                      borderRadius: 20,
-                      fontWeight: 600,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {meals?.breakfast ? <><Check size={14} /> Eating</> : <><X size={14} /> Skipping</>}
-                  </button>
-                </div>
 
-                {/* Lunch */}
-                <div style={{ 
-                  background: meals?.lunch ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.05)', 
-                  border: `1px solid ${meals?.lunch ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                  borderRadius: 14, 
-                  padding: '16px 20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Sun size={22} style={{ color: meals?.lunch ? '#10b981' : 'var(--text-secondary)' }} />
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Lunch</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>12:30 - 02:30 PM</div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        type="button"
+                        disabled={updatingMeal || !meals}
+                        onClick={() => toggleMeal(item.key, true)}
+                        style={{
+                          flex: 1,
+                          border: item.active ? '1px solid rgba(16,185,129,0.5)' : '1px solid rgba(255,255,255,0.1)',
+                          background: item.active ? '#10b981' : 'rgba(255,255,255,0.05)',
+                          color: item.active ? '#fff' : 'var(--text-secondary)',
+                          padding: '7px 10px',
+                          borderRadius: 10,
+                          fontWeight: 600,
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5
+                        }}
+                      >
+                        <Check size={13} /> Attending
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingMeal || !meals}
+                        onClick={() => toggleMeal(item.key, false)}
+                        style={{
+                          flex: 1,
+                          border: !item.active && meals ? '1px solid rgba(239,68,68,0.5)' : '1px solid rgba(255,255,255,0.1)',
+                          background: !item.active && meals ? '#ef4444' : 'rgba(255,255,255,0.05)',
+                          color: !item.active && meals ? '#fff' : 'var(--text-secondary)',
+                          padding: '7px 10px',
+                          borderRadius: 10,
+                          fontWeight: 600,
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5
+                        }}
+                      >
+                        <X size={13} /> Skip
+                      </button>
                     </div>
                   </div>
-                  <button
-                    disabled={updatingMeal}
-                    onClick={() => toggleMeal('lunch', !meals?.lunch)}
-                    style={{
-                      border: 'none',
-                      background: meals?.lunch ? '#10b981' : 'rgba(255,255,255,0.1)',
-                      color: meals?.lunch ? '#fff' : 'var(--text-secondary)',
-                      padding: '6px 14px',
-                      borderRadius: 20,
-                      fontWeight: 600,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {meals?.lunch ? <><Check size={14} /> Eating</> : <><X size={14} /> Skipping</>}
-                  </button>
-                </div>
-
-                {/* Dinner */}
-                <div style={{ 
-                  background: meals?.dinner ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.05)', 
-                  border: `1px solid ${meals?.dinner ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                  borderRadius: 14, 
-                  padding: '16px 20px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Moon size={22} style={{ color: meals?.dinner ? '#10b981' : 'var(--text-secondary)' }} />
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Dinner</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>07:30 - 10:00 PM</div>
-                    </div>
-                  </div>
-                  <button
-                    disabled={updatingMeal}
-                    onClick={() => toggleMeal('dinner', !meals?.dinner)}
-                    style={{
-                      border: 'none',
-                      background: meals?.dinner ? '#10b981' : 'rgba(255,255,255,0.1)',
-                      color: meals?.dinner ? '#fff' : 'var(--text-secondary)',
-                      padding: '6px 14px',
-                      borderRadius: 20,
-                      fontWeight: 600,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {meals?.dinner ? <><Check size={14} /> Eating</> : <><X size={14} /> Skipping</>}
-                  </button>
-                </div>
+                ))}
               </div>
             </div>
 
             {/* Payments History */}
-            <div className="glass-panel" style={{ padding: 30 }}>
+            <div className="glass-panel portal-panel">
               <h3 style={{ fontSize: '1.3rem', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
                 <Clock size={20} className="text-gradient" /> Payment History & Receipts
               </h3>
               
+              <div className="table-responsive">
               <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                 <thead style={{ background: 'rgba(255,255,255,0.02)' }}>
                   <tr>
@@ -554,13 +596,14 @@ export default function ResidentPortal() {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </>
         )}
 
         {activeTab === 'facilities' && (
-          <div className="glass-panel animate-fade-in" style={{ padding: 36, borderRadius: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div className="glass-panel animate-fade-in portal-panel" style={{ borderRadius: 16 }}>
+            <div className="toolbar-row" style={{ marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(16,185,129,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
                   <Sparkles size={24} />
@@ -604,8 +647,8 @@ export default function ResidentPortal() {
         )}
 
         {activeTab === 'terms' && (
-          <div className="glass-panel animate-fade-in" style={{ padding: 36, borderRadius: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
+          <div className="glass-panel animate-fade-in portal-panel" style={{ borderRadius: 16 }}>
+            <div className="toolbar-row" style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(239,68,68,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
                   <ShieldAlert size={24} />
@@ -649,8 +692,8 @@ export default function ResidentPortal() {
 
         {/* Complaints / Maintenance Tab */}
         {activeTab === 'complaints' && (
-          <div className="glass-panel animate-fade-in" style={{ padding: 36, borderRadius: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <div className="glass-panel animate-fade-in portal-panel" style={{ borderRadius: 16 }}>
+            <div className="toolbar-row" style={{ marginBottom: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(239,68,68,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
                   <Wrench size={24} />
@@ -714,7 +757,7 @@ export default function ResidentPortal() {
 
         {/* Daily Mess & Food Tab */}
         {activeTab === 'meals' && (
-          <div className="glass-panel" style={{ padding: 32 }}>
+          <div className="glass-panel portal-panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 28 }}>
               <div>
                 <h3 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -737,141 +780,116 @@ export default function ResidentPortal() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, marginBottom: 30 }}>
-              {/* Breakfast Card */}
-              <div style={{ 
-                background: meals?.breakfast ? 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(15,23,42,0.4) 100%)' : 'rgba(255,255,255,0.02)', 
-                border: `1px solid ${meals?.breakfast ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                borderRadius: 16, 
-                padding: 24,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between'
-              }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(245,158,11,0.12)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Coffee size={24} />
-                    </div>
-                    <span style={{ 
-                      fontSize: '0.75rem', 
-                      padding: '4px 10px', 
-                      borderRadius: 100, 
-                      fontWeight: 700,
-                      background: meals?.breakfast ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
-                      color: meals?.breakfast ? '#10b981' : '#ef4444'
-                    }}>
-                      {meals?.breakfast ? 'OPTED IN' : 'SKIPPING'}
-                    </span>
-                  </div>
-                  <h4 style={{ fontSize: '1.2rem', fontWeight: 700, margin: '0 0 6px 0' }}>Morning Breakfast</h4>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 14 }}>
-                    ⏰ Serving Time: <strong>07:30 AM - 09:30 AM</strong>
-                  </div>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.5, margin: '0 0 20px 0' }}>
-                    Fresh hot breakfast served daily. Includes tea/coffee, eggs or vegetarian south/north Indian breakfast items.
-                  </p>
-                </div>
-
-                <button
-                  disabled={updatingMeal}
-                  onClick={() => toggleMeal('breakfast', !meals?.breakfast)}
-                  className={meals?.breakfast ? 'btn btn-primary' : 'btn btn-glass'}
-                  style={{ width: '100%', justifyContent: 'center', gap: 8, padding: '10px 0' }}
+            <div className="responsive-grid-md" style={{ marginBottom: 30 }}>
+              {[
+                {
+                  key: 'breakfast' as const,
+                  title: 'Morning Breakfast',
+                  time: '07:30 AM - 09:30 AM',
+                  desc: 'Fresh hot breakfast served daily. Includes tea/coffee, eggs or vegetarian south/north Indian breakfast items.',
+                  icon: <Coffee size={24} />,
+                  iconBg: 'rgba(245,158,11,0.12)',
+                  iconColor: '#f59e0b',
+                  active: meals?.breakfast
+                },
+                {
+                  key: 'lunch' as const,
+                  title: 'Afternoon Lunch',
+                  time: '12:30 PM - 02:30 PM',
+                  desc: 'Full nutritional balanced meal with rice, rotis, seasonal curries, dal, curd, and salad.',
+                  icon: <Sun size={24} />,
+                  iconBg: 'rgba(59,130,246,0.12)',
+                  iconColor: '#3b82f6',
+                  active: meals?.lunch
+                },
+                {
+                  key: 'dinner' as const,
+                  title: 'Night Dinner',
+                  time: '07:30 PM - 10:00 PM',
+                  desc: 'Freshly cooked dinner with varied special menu items, sweet dish, and herbal milk/buttermilk.',
+                  icon: <Moon size={24} />,
+                  iconBg: 'rgba(139,92,246,0.12)',
+                  iconColor: '#8b5cf6',
+                  active: meals?.dinner
+                }
+              ].map(meal => (
+                <div
+                  key={meal.key}
+                  style={{
+                    background: meal.active
+                      ? 'linear-gradient(135deg, rgba(16,185,129,0.09) 0%, rgba(15,23,42,0.45) 100%)'
+                      : 'linear-gradient(135deg, rgba(239,68,68,0.06) 0%, rgba(15,23,42,0.45) 100%)',
+                    border: `1px solid ${meal.active ? 'rgba(16,185,129,0.32)' : 'rgba(239,68,68,0.22)'}`,
+                    borderRadius: 16,
+                    padding: 24,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between'
+                  }}
                 >
-                  {meals?.breakfast ? <><Check size={16} /> Attending Breakfast</> : <><X size={16} /> Mark as Skipping</>}
-                </button>
-              </div>
-
-              {/* Lunch Card */}
-              <div style={{ 
-                background: meals?.lunch ? 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(15,23,42,0.4) 100%)' : 'rgba(255,255,255,0.02)', 
-                border: `1px solid ${meals?.lunch ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                borderRadius: 16, 
-                padding: 24,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between'
-              }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(59,130,246,0.12)', color: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Sun size={24} />
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                      <div style={{ width: 44, height: 44, borderRadius: 12, background: meal.iconBg, color: meal.iconColor, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {meal.icon}
+                      </div>
+                      <span style={{
+                        fontSize: '0.75rem',
+                        padding: '4px 10px',
+                        borderRadius: 100,
+                        fontWeight: 700,
+                        background: meal.active ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)',
+                        color: meal.active ? '#10b981' : '#f87171'
+                      }}>
+                        {meal.active ? 'ATTENDING' : 'SKIPPING'}
+                      </span>
                     </div>
-                    <span style={{ 
-                      fontSize: '0.75rem', 
-                      padding: '4px 10px', 
-                      borderRadius: 100, 
-                      fontWeight: 700,
-                      background: meals?.lunch ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
-                      color: meals?.lunch ? '#10b981' : '#ef4444'
-                    }}>
-                      {meals?.lunch ? 'OPTED IN' : 'SKIPPING'}
-                    </span>
-                  </div>
-                  <h4 style={{ fontSize: '1.2rem', fontWeight: 700, margin: '0 0 6px 0' }}>Afternoon Lunch</h4>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 14 }}>
-                    ⏰ Serving Time: <strong>12:30 PM - 02:30 PM</strong>
-                  </div>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.5, margin: '0 0 20px 0' }}>
-                    Full nutritional balanced meal with rice, rotis, seasonal curries, dal, curd, and salad.
-                  </p>
-                </div>
-
-                <button
-                  disabled={updatingMeal}
-                  onClick={() => toggleMeal('lunch', !meals?.lunch)}
-                  className={meals?.lunch ? 'btn btn-primary' : 'btn btn-glass'}
-                  style={{ width: '100%', justifyContent: 'center', gap: 8, padding: '10px 0' }}
-                >
-                  {meals?.lunch ? <><Check size={16} /> Attending Lunch</> : <><X size={16} /> Mark as Skipping</>}
-                </button>
-              </div>
-
-              {/* Dinner Card */}
-              <div style={{ 
-                background: meals?.dinner ? 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(15,23,42,0.4) 100%)' : 'rgba(255,255,255,0.02)', 
-                border: `1px solid ${meals?.dinner ? 'rgba(16,185,129,0.3)' : 'rgba(255,255,255,0.08)'}`,
-                borderRadius: 16, 
-                padding: 24,
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between'
-              }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(139,92,246,0.12)', color: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Moon size={24} />
+                    <h4 style={{ fontSize: '1.2rem', fontWeight: 700, margin: '0 0 6px 0' }}>{meal.title}</h4>
+                    <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 14 }}>
+                      ⏰ Serving Time: <strong>{meal.time}</strong>
                     </div>
-                    <span style={{ 
-                      fontSize: '0.75rem', 
-                      padding: '4px 10px', 
-                      borderRadius: 100, 
-                      fontWeight: 700,
-                      background: meals?.dinner ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)',
-                      color: meals?.dinner ? '#10b981' : '#ef4444'
-                    }}>
-                      {meals?.dinner ? 'OPTED IN' : 'SKIPPING'}
-                    </span>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.5, margin: '0 0 20px 0' }}>
+                      {meal.desc}
+                    </p>
                   </div>
-                  <h4 style={{ fontSize: '1.2rem', fontWeight: 700, margin: '0 0 6px 0' }}>Night Dinner</h4>
-                  <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: 14 }}>
-                    ⏰ Serving Time: <strong>07:30 PM - 10:00 PM</strong>
-                  </div>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.5, margin: '0 0 20px 0' }}>
-                    Freshly cooked dinner with varied special menu items, sweet dish, and herbal milk/buttermilk.
-                  </p>
-                </div>
 
-                <button
-                  disabled={updatingMeal}
-                  onClick={() => toggleMeal('dinner', !meals?.dinner)}
-                  className={meals?.dinner ? 'btn btn-primary' : 'btn btn-glass'}
-                  style={{ width: '100%', justifyContent: 'center', gap: 8, padding: '10px 0' }}
-                >
-                  {meals?.dinner ? <><Check size={16} /> Attending Dinner</> : <><X size={16} /> Mark as Skipping</>}
-                </button>
-              </div>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      type="button"
+                      disabled={updatingMeal || !meals}
+                      onClick={() => toggleMeal(meal.key, true)}
+                      className={meal.active ? 'btn btn-primary' : 'btn btn-glass'}
+                      style={{
+                        flex: 1,
+                        justifyContent: 'center',
+                        gap: 6,
+                        padding: '10px 12px',
+                        fontSize: '0.86rem',
+                        background: meal.active ? 'linear-gradient(135deg, #10b981, #059669)' : undefined,
+                        boxShadow: meal.active ? '0 4px 14px rgba(16,185,129,0.35)' : undefined
+                      }}
+                    >
+                      <Check size={16} /> Attending
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingMeal || !meals}
+                      onClick={() => toggleMeal(meal.key, false)}
+                      className={!meal.active && meals ? 'btn btn-primary' : 'btn btn-glass'}
+                      style={{
+                        flex: 1,
+                        justifyContent: 'center',
+                        gap: 6,
+                        padding: '10px 12px',
+                        fontSize: '0.86rem',
+                        background: !meal.active && meals ? 'linear-gradient(135deg, #ef4444, #dc2626)' : undefined,
+                        boxShadow: !meal.active && meals ? '0 4px 14px rgba(239,68,68,0.35)' : undefined
+                      }}
+                    >
+                      <X size={16} /> Skip Meal
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div style={{ 
@@ -897,8 +915,8 @@ export default function ResidentPortal() {
 
       {/* Raise Complaint Modal */}
       {showComplaintModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 520, padding: 32, borderRadius: 20 }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(239,68,68,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
@@ -914,29 +932,37 @@ export default function ResidentPortal() {
               </button>
             </div>
 
-            <form onSubmit={handleRaiseComplaint}>
+            <form onSubmit={handleRaiseComplaint} noValidate>
               <div className="input-group" style={{ marginBottom: 16 }}>
                 <label>Issue Title</label>
                 <input 
                   type="text" 
-                  className="input-field" 
+                  className={`input-field ${complaintErrors.title ? 'input-invalid' : ''}`}
                   placeholder="e.g. Wi-Fi speed very low in room, Geyser water leaking" 
                   value={newComplaint.title} 
-                  onChange={e => setNewComplaint({...newComplaint, title: e.target.value})} 
+                  onChange={e => {
+                    setNewComplaint({ ...newComplaint, title: e.target.value });
+                    if (complaintErrors.title) setComplaintErrors(prev => ({ ...prev, title: undefined }));
+                  }} 
                   required 
                 />
+                <InlineError message={complaintErrors.title} />
               </div>
 
               <div className="input-group" style={{ marginBottom: 24 }}>
                 <label>Describe the problem</label>
                 <textarea 
-                  className="input-field" 
+                  className={`input-field ${complaintErrors.description ? 'input-invalid' : ''}`}
                   rows={4} 
                   placeholder="Please provide details so our maintenance team can fix it quickly..." 
                   value={newComplaint.description} 
-                  onChange={e => setNewComplaint({...newComplaint, description: e.target.value})} 
+                  onChange={e => {
+                    setNewComplaint({ ...newComplaint, description: e.target.value });
+                    if (complaintErrors.description) setComplaintErrors(prev => ({ ...prev, description: undefined }));
+                  }}
                   required 
                 />
+                <InlineError message={complaintErrors.description} />
               </div>
 
               <div style={{ display: 'flex', gap: 12 }}>

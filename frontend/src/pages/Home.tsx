@@ -114,11 +114,11 @@ export default function Home() {
               </span>
             </div>
             
-            <h1 className="animate-fade-in delay-100" style={{ fontSize: '3.6rem', lineHeight: 1.15, marginBottom: 24, textShadow: '0 4px 20px rgba(0,0,0,0.5)', fontWeight: 800 }}>
+            <h1 className="animate-fade-in delay-100 hero-title" style={{ marginInline: 0, textShadow: '0 4px 20px rgba(0,0,0,0.5)' }}>
               The Modern Operating System for <span className="text-gradient">Hostels & PGs</span>
             </h1>
             
-            <p className="animate-fade-in delay-200" style={{ fontSize: '1.2rem', color: 'var(--text-secondary)', marginBottom: 36, maxWidth: 660, lineHeight: 1.65 }}>
+            <p className="animate-fade-in delay-200 hero-subtitle" style={{ marginInline: 0 }}>
               A complete cloud management solution designed for hostel owners and administrators. Seamlessly organize rooms & beds, automate WhatsApp billing, publish house rules, and empower residents with dedicated self-service portals.
             </p>
             
@@ -134,7 +134,7 @@ export default function Home() {
             </div>
 
             {/* Metrics highlight */}
-            <div className="animate-fade-in delay-400" style={{ display: 'flex', gap: 32, marginTop: 48, paddingTop: 24, borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+            <div className="animate-fade-in delay-400 hero-metrics" style={{ justifyContent: 'flex-start' }}>
               <div>
                 <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#fff' }}>100% Cloud</div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Multi-Tenant Architecture</div>
@@ -153,13 +153,13 @@ export default function Home() {
       </section>
 
       {/* SaaS Feature Highlights */}
-      <section id="features" style={{ padding: '100px 24px', background: 'rgba(255,255,255,0.01)' }}>
+      <section id="features" className="section-pad" style={{ background: 'rgba(255,255,255,0.01)', maxWidth: 'none' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 60 }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 14px', borderRadius: 100, background: 'rgba(99,102,241,0.15)', color: 'var(--accent-primary)', fontSize: '0.85rem', fontWeight: 600, marginBottom: 14 }}>
               ENTERPRISE CAPABILITIES
             </div>
-            <h2 style={{ fontSize: '2.6rem', marginBottom: 14 }}>
+            <h2 className="section-heading">
               Everything You Need to <span className="text-gradient">Scale Your Hostels</span>
             </h2>
             <p style={{ color: 'var(--text-secondary)', maxWidth: 620, margin: '0 auto', fontSize: '1.05rem' }}>
@@ -167,7 +167,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 24 }}>
+          <div className="responsive-grid-lg">
             {saasFeatures.map((feat, index) => (
               <div 
                 key={index}
@@ -218,7 +218,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 24 }}>
+          <div className="responsive-grid-sm" style={{ gap: 24 }}>
             {steps.map((st, i) => (
               <div 
                 key={i} 
@@ -246,8 +246,8 @@ export default function Home() {
       </section>
 
       {/* Role-Based Portal Access Callout */}
-      <section style={{ padding: '80px 24px' }}>
-        <div style={{ maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
+      <section className="section-pad">
+        <div className="responsive-grid-lg" style={{ maxWidth: 1100, margin: '0 auto' }}>
           
           {/* Admin card */}
           <div className="glass-panel" style={{ padding: 36, borderRadius: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -295,13 +295,13 @@ export default function Home() {
       </section>
 
       {/* SaaS Pricing Plans Section */}
-      <section id="pricing" style={{ padding: '100px 24px', background: 'rgba(255,255,255,0.01)', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+      <section id="pricing" className="section-pad" style={{ background: 'rgba(255,255,255,0.01)', borderTop: '1px solid rgba(255,255,255,0.05)', maxWidth: 'none' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 48 }}>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 14px', borderRadius: 100, background: 'rgba(99,102,241,0.15)', color: 'var(--accent-primary)', fontSize: '0.85rem', fontWeight: 600, marginBottom: 14 }}>
               TRANSPARENT SAAS PRICING
             </div>
-            <h2 style={{ fontSize: '2.7rem', marginBottom: 14 }}>
+            <h2 className="section-heading">
               Plans That Pay for <span className="text-gradient">Themselves</span>
             </h2>
             <p style={{ color: 'var(--text-secondary)', maxWidth: 620, margin: '0 auto', fontSize: '1.05rem', lineHeight: 1.6 }}>
@@ -354,7 +354,7 @@ export default function Home() {
           </div>
 
           {/* Pricing Cards Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 28, alignItems: 'stretch' }}>
+          <div className="responsive-grid-lg" style={{ gap: 28, alignItems: 'stretch' }}>
             
             {/* Starter Plan */}
             <div className="glass-panel" style={{ padding: 36, borderRadius: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -514,9 +514,9 @@ export default function Home() {
       </section>
 
       {/* CTA Banner */}
-      <section style={{ padding: '60px 24px 100px' }}>
-        <div className="glass-panel" style={{ maxWidth: 1000, margin: '0 auto', padding: '50px 40px', borderRadius: 20, textAlign: 'center', background: 'radial-gradient(circle at center, rgba(99,102,241,0.15) 0%, rgba(15,23,42,0.6) 100%)' }}>
-          <h2 style={{ fontSize: '2.4rem', marginBottom: 14 }}>Ready to Transform Your Hostel Business?</h2>
+      <section className="section-pad">
+        <div className="glass-panel cta-banner" style={{ textAlign: 'center', justifyContent: 'center', flexDirection: 'column' }}>
+          <h2 className="section-heading">Ready to Transform Your Hostel Business?</h2>
           <p style={{ color: 'var(--text-secondary)', maxWidth: 540, margin: '0 auto 30px', fontSize: '1.05rem' }}>
             Join modern hostel operators running their daily operations effortlessly with Hostelio SaaS.
           </p>

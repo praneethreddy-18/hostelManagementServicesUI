@@ -1,8 +1,12 @@
 import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Plus, Layers, BedDouble } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
+import { InlineError } from '../components/ui/InlineError';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
 
 export default function RoomsBeds() {
+  const toast = useToast();
   const [hostels, setHostels] = useState<any[]>([]);
   const [floors, setFloors] = useState<any[]>([]);
   const [selectedHostel, setSelectedHostel] = useState<string>('');
@@ -20,6 +24,7 @@ export default function RoomsBeds() {
   const [showAddBedModal, setShowAddBedModal] = useState(false);
   const [selectedRoomId, setSelectedRoomId] = useState('');
   const [bedNumber, setBedNumber] = useState('');
+  const [roomErrors, setRoomErrors] = useState<{ floorName?: string; roomNumber?: string; capacity?: string; pricePerBed?: string; bedNumber?: string }>({});
 
   const fetchHostels = async () => {
     try {
@@ -74,67 +79,108 @@ export default function RoomsBeds() {
   }, []);
 
   const handleHostelChange = (e: any) => {
-    setSelectedHostel(e.target.value);
-    fetchFloors(e.target.value);
+    const nextHostelId = e.target.value;
+    setSelectedHostel(nextHostelId);
+    setFloors([]);
+    setRoomsByFloor({});
+    setBedsByRoom({});
+    if (nextHostelId) {
+      fetchFloors(nextHostelId);
+    }
   };
 
   const handleAddFloor = async (e: any) => {
     e.preventDefault();
+    if (!floorName.trim()) {
+      setRoomErrors({ floorName: 'Please enter a floor name.' });
+      return;
+    }
+    setRoomErrors({});
     try {
       const res = await fetch(`${API_BASE_URL}/api/Floors`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ name: floorName, hostelId: selectedHostel })
+        body: JSON.stringify({ name: floorName.trim(), hostelId: selectedHostel })
       });
       if (res.ok) {
+        toast.success(`Floor "${floorName.trim()}" added.`, 'Floor Created');
         setShowAddFloorModal(false);
         setFloorName('');
         fetchFloors(selectedHostel);
+      } else {
+        const parsed = await parseApiError(res, 'Could not add floor.');
+        toast.error(parsed.message, 'Add Floor Failed');
       }
-    } catch (e) { console.error(e); }
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to add floor.'), 'Network Error');
+    }
   };
 
   const handleAddRoom = async (e: any) => {
     e.preventDefault();
+    const errs: { roomNumber?: string; capacity?: string; pricePerBed?: string } = {};
+    if (!roomForm.roomNumber.trim()) errs.roomNumber = 'Room number is required.';
+    if (!roomForm.capacity || roomForm.capacity <= 0) errs.capacity = 'Capacity must be at least 1.';
+    if (roomForm.pricePerBed === undefined || Number.isNaN(roomForm.pricePerBed) || roomForm.pricePerBed <= 0) errs.pricePerBed = 'Price per bed must be greater than 0.';
+    setRoomErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     try {
       const res = await fetch(`${API_BASE_URL}/api/Rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ ...roomForm, floorId: selectedFloorId })
+        body: JSON.stringify({ ...roomForm, roomNumber: roomForm.roomNumber.trim(), floorId: selectedFloorId })
       });
       if (res.ok) {
+        toast.success(`Room ${roomForm.roomNumber.trim()} created.`, 'Room Added');
         setShowAddRoomModal(false);
         setRoomForm({ roomNumber: '', capacity: 0, pricePerBed: 0 });
         fetchRooms(selectedFloorId);
+      } else {
+        const parsed = await parseApiError(res, 'Could not create room.');
+        toast.error(parsed.message, 'Add Room Failed');
       }
-    } catch (e) { console.error(e); }
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to create room.'), 'Network Error');
+    }
   };
 
   const handleAddBed = async (e: any) => {
     e.preventDefault();
+    if (!bedNumber.trim()) {
+      setRoomErrors({ bedNumber: 'Bed number or identifier is required.' });
+      return;
+    }
+    setRoomErrors({});
     try {
       const res = await fetch(`${API_BASE_URL}/api/Beds`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ bedNumber, roomId: selectedRoomId })
+        body: JSON.stringify({ bedNumber: bedNumber.trim(), roomId: selectedRoomId })
       });
       if (res.ok) {
+        toast.success(`Bed "${bedNumber.trim()}" added.`, 'Bed Added');
         setShowAddBedModal(false);
         setBedNumber('');
         fetchBeds(selectedRoomId);
+      } else {
+        const parsed = await parseApiError(res, 'Could not add bed.');
+        toast.error(parsed.message, 'Add Bed Failed');
       }
-    } catch (e) { console.error(e); }
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to add bed.'), 'Network Error');
+    }
   };
 
   return (
-    <div style={{ padding: '40px 60px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
+    <div className="page-container">
+      <div className="page-header">
         <div>
           <h1 style={{ fontSize: '2rem', marginBottom: 5 }}>Rooms & Beds</h1>
           <p style={{ color: 'var(--text-secondary)' }}>Manage floors, rooms, and bed configurations.</p>
         </div>
-        <div style={{ display: 'flex', gap: 16 }}>
-          <select className="input-field" value={selectedHostel} onChange={handleHostelChange} style={{ minWidth: 200 }}>
+        <div className="page-header-actions">
+          <select className="input-field" value={selectedHostel} onChange={handleHostelChange} style={{ minWidth: 180 }}>
             {hostels.length === 0 && <option>No Hostels Found</option>}
             {hostels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
           </select>
@@ -162,12 +208,12 @@ export default function RoomsBeds() {
                 </button>
               </div>
               
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+              <div className="responsive-grid-sm" style={{ gap: 16 }}>
                 {(roomsByFloor[floor.id] || []).length === 0 ? (
                   <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>No rooms added to this floor.</div>
                 ) : (
                   (roomsByFloor[floor.id] || []).map(room => (
-                    <div key={room.id} style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: 16, minWidth: 250, background: 'rgba(255,255,255,0.02)' }}>
+                    <div key={room.id} style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: 16, background: 'rgba(255,255,255,0.02)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
                         <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>Room {room.roomNumber}</div>
                         <button className="btn-glass" style={{ padding: '4px 8px', fontSize: '0.7rem' }} onClick={() => { setSelectedRoomId(room.id); setShowAddBedModal(true); }}>
@@ -201,13 +247,24 @@ export default function RoomsBeds() {
 
       {/* Modals */}
       {showAddFloorModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 400, padding: 30 }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card-sm">
             <h2 style={{ fontSize: '1.5rem', marginBottom: 20 }}>Add New Floor</h2>
-            <form onSubmit={handleAddFloor}>
+            <form onSubmit={handleAddFloor} noValidate>
               <div className="input-group">
                 <label>Floor Name</label>
-                <input type="text" className="input-field" placeholder="e.g. Ground Floor" value={floorName} onChange={e => setFloorName(e.target.value)} required />
+                <input
+                  type="text"
+                  className={`input-field ${roomErrors.floorName ? 'input-invalid' : ''}`}
+                  placeholder="e.g. Ground Floor"
+                  value={floorName}
+                  onChange={e => {
+                    setFloorName(e.target.value);
+                    if (roomErrors.floorName) setRoomErrors({});
+                  }}
+                  required
+                />
+                <InlineError message={roomErrors.floorName} />
               </div>
               <div style={{ display: 'flex', gap: 12, marginTop: 30 }}>
                 <button type="button" className="btn btn-glass" style={{ flex: 1 }} onClick={() => setShowAddFloorModal(false)}>Cancel</button>
@@ -219,21 +276,51 @@ export default function RoomsBeds() {
       )}
 
       {showAddRoomModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 400, padding: 30 }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card-sm">
             <h2 style={{ fontSize: '1.5rem', marginBottom: 20 }}>Add New Room</h2>
-            <form onSubmit={handleAddRoom}>
+            <form onSubmit={handleAddRoom} noValidate>
               <div className="input-group">
                 <label>Room Number</label>
-                <input type="text" className="input-field" value={roomForm.roomNumber} onChange={e => setRoomForm({...roomForm, roomNumber: e.target.value})} required />
+                <input
+                  type="text"
+                  className={`input-field ${roomErrors.roomNumber ? 'input-invalid' : ''}`}
+                  value={roomForm.roomNumber}
+                  onChange={e => {
+                    setRoomForm({ ...roomForm, roomNumber: e.target.value });
+                    if (roomErrors.roomNumber) setRoomErrors(prev => ({ ...prev, roomNumber: undefined }));
+                  }}
+                  required
+                />
+                <InlineError message={roomErrors.roomNumber} />
               </div>
               <div className="input-group">
                 <label>Capacity</label>
-                <input type="number" className="input-field" value={roomForm.capacity} onChange={e => setRoomForm({...roomForm, capacity: parseInt(e.target.value)})} required />
+                <input
+                  type="number"
+                  className={`input-field ${roomErrors.capacity ? 'input-invalid' : ''}`}
+                  value={roomForm.capacity}
+                  onChange={e => {
+                    setRoomForm({ ...roomForm, capacity: parseInt(e.target.value) || 0 });
+                    if (roomErrors.capacity) setRoomErrors(prev => ({ ...prev, capacity: undefined }));
+                  }}
+                  required
+                />
+                <InlineError message={roomErrors.capacity} />
               </div>
               <div className="input-group">
                 <label>Price Per Bed ($)</label>
-                <input type="number" className="input-field" value={roomForm.pricePerBed} onChange={e => setRoomForm({...roomForm, pricePerBed: parseFloat(e.target.value)})} required />
+                <input
+                  type="number"
+                  className={`input-field ${roomErrors.pricePerBed ? 'input-invalid' : ''}`}
+                  value={roomForm.pricePerBed}
+                  onChange={e => {
+                    setRoomForm({ ...roomForm, pricePerBed: parseFloat(e.target.value) || 0 });
+                    if (roomErrors.pricePerBed) setRoomErrors(prev => ({ ...prev, pricePerBed: undefined }));
+                  }}
+                  required
+                />
+                <InlineError message={roomErrors.pricePerBed} />
               </div>
               <div style={{ display: 'flex', gap: 12, marginTop: 30 }}>
                 <button type="button" className="btn btn-glass" style={{ flex: 1 }} onClick={() => setShowAddRoomModal(false)}>Cancel</button>
@@ -245,13 +332,24 @@ export default function RoomsBeds() {
       )}
 
       {showAddBedModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 400, padding: 30 }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card-sm">
             <h2 style={{ fontSize: '1.5rem', marginBottom: 20 }}>Add New Bed</h2>
-            <form onSubmit={handleAddBed}>
+            <form onSubmit={handleAddBed} noValidate>
               <div className="input-group">
                 <label>Bed Number / Identifier</label>
-                <input type="text" className="input-field" placeholder="e.g. 1, A, Window Side" value={bedNumber} onChange={e => setBedNumber(e.target.value)} required />
+                <input
+                  type="text"
+                  className={`input-field ${roomErrors.bedNumber ? 'input-invalid' : ''}`}
+                  placeholder="e.g. 1, A, Window Side"
+                  value={bedNumber}
+                  onChange={e => {
+                    setBedNumber(e.target.value);
+                    if (roomErrors.bedNumber) setRoomErrors({});
+                  }}
+                  required
+                />
+                <InlineError message={roomErrors.bedNumber} />
               </div>
               <div style={{ display: 'flex', gap: 12, marginTop: 30 }}>
                 <button type="button" className="btn btn-glass" style={{ flex: 1 }} onClick={() => setShowAddBedModal(false)}>Cancel</button>

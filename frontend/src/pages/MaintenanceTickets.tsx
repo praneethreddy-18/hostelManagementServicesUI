@@ -1,6 +1,9 @@
 import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, AlertCircle, Building2, Phone, User, Check, RefreshCw } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
+import ResidentDetailModal from '../components/ResidentDetailModal';
 
 interface ComplaintItem {
   id: string;
@@ -16,12 +19,14 @@ interface ComplaintItem {
 }
 
 export default function MaintenanceTickets() {
+  const toast = useToast();
   const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
   const [hostels, setHostels] = useState<any[]>([]);
   const [selectedHostelId, setSelectedHostelId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
 
   const fetchHostelsAndComplaints = async () => {
     try {
@@ -86,12 +91,13 @@ export default function MaintenanceTickets() {
 
       if (res.ok) {
         setComplaints(prev => prev.map(c => c.id === complaintId ? { ...c, status: newStatus } : c));
+        toast.success(`Ticket status updated to ${newStatus}.`, 'Ticket Updated');
       } else {
-        const err = await res.text();
-        alert(`Failed to update status: ${err}`);
+        const parsed = await parseApiError(res, 'Failed to update ticket status.');
+        toast.error(parsed.message, 'Update Failed');
       }
-    } catch(e: any) {
-      alert(e.message);
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to update ticket status right now.'), 'Network Error');
     } finally {
       setUpdatingId(null);
     }
@@ -106,10 +112,10 @@ export default function MaintenanceTickets() {
   const resolvedCount = complaints.filter(c => c.status === 'Resolved' || c.status === 'Closed').length;
 
   return (
-    <div style={{ padding: '40px 60px' }}>
+    <div className="page-container">
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 32 }}>
+      <div className="page-header">
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(239,68,68,0.12)', color: '#ef4444', borderRadius: 100, fontSize: '0.8rem', fontWeight: 600, marginBottom: 10 }}>
             RESIDENT OPERATIONS & SUPPORT
@@ -120,16 +126,18 @@ export default function MaintenanceTickets() {
           </p>
         </div>
 
-        <button 
-          className="btn btn-glass"
-          onClick={() => {
-            const token = localStorage.getItem('token');
-            if (selectedHostelId && token) loadComplaints(selectedHostelId, token);
-          }}
-          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px' }}
-        >
-          <RefreshCw size={16} /> Refresh Tickets
-        </button>
+        <div className="page-header-actions">
+          <button 
+            className="btn btn-glass"
+            onClick={() => {
+              const token = localStorage.getItem('token');
+              if (selectedHostelId && token) loadComplaints(selectedHostelId, token);
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 18px' }}
+          >
+            <RefreshCw size={16} /> Refresh Tickets
+          </button>
+        </div>
       </div>
 
       {/* Hostel Selector bar */}
@@ -252,7 +260,7 @@ export default function MaintenanceTickets() {
                   gap: 16
                 }}
               >
-                <div style={{ flex: 1, minWidth: 300 }}>
+                <div style={{ flex: 1, minWidth: 220 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                     <span style={{ 
                       fontSize: '0.72rem', 
@@ -272,9 +280,27 @@ export default function MaintenanceTickets() {
                   </p>
 
                   <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCandidateId(c.candidateId)}
+                      title="View resident details"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        background: 'transparent',
+                        border: 'none',
+                        padding: 0,
+                        color: '#e2e8f0',
+                        cursor: 'pointer',
+                        font: 'inherit',
+                        textDecoration: 'underline',
+                        textDecorationColor: 'rgba(165,180,252,0.4)',
+                        textUnderlineOffset: 3
+                      }}
+                    >
                       <User size={13} color="var(--accent-primary)" /> {c.candidateName}
-                    </span>
+                    </button>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                       <Phone size={13} color="#10b981" /> {c.candidatePhone}
                     </span>
@@ -284,7 +310,7 @@ export default function MaintenanceTickets() {
                 </div>
 
                 {/* Status Action Buttons */}
-                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
                   {c.status !== 'InProgress' && c.status !== 'Resolved' && (
                     <button
                       disabled={updatingId === c.id}
@@ -324,6 +350,12 @@ export default function MaintenanceTickets() {
           </div>
         )}
       </div>
+
+      <ResidentDetailModal
+        candidateId={selectedCandidateId}
+        onClose={() => setSelectedCandidateId(null)}
+        onDeleted={() => fetchHostelsAndComplaints()}
+      />
 
     </div>
   );

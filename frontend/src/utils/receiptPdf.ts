@@ -22,202 +22,231 @@ export function generateReceiptPdf(data: ReceiptData): jsPDF {
     format: 'a4'
   });
 
-  const primaryColor = [99, 102, 241]; // #6366f1
-  const darkTextColor = [30, 41, 59]; // #1e293b
-  const mutedTextColor = [100, 116, 139]; // #64748b
-  const successColor = [16, 185, 129]; // #10b981
-  const lightBgColor = [248, 250, 252]; // #f8fafc
+  const primaryColor: [number, number, number] = [79, 70, 229]; // #4f46e5
+  const darkTextColor: [number, number, number] = [15, 23, 42]; // #0f172a
+  const mutedTextColor: [number, number, number] = [100, 116, 139]; // #64748b
+  const successColor: [number, number, number] = [5, 150, 105]; // #059669
+  const lightBgColor: [number, number, number] = [248, 250, 252]; // #f8fafc
 
-  const receiptNo = data.paymentId 
-    ? `REC-${data.paymentId.substring(0, 8).toUpperCase()}` 
+  const receiptNo = data.paymentId
+    ? `REC-${data.paymentId.substring(0, 8).toUpperCase()}`
     : `REC-${Date.now().toString().slice(-6)}`;
 
-  const paidDateFormatted = data.paidDate 
+  const paidDateFormatted = data.paidDate
     ? new Date(data.paidDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
     : new Date().toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
 
   const billingPeriod = new Date(data.dueDate).toLocaleString('default', { month: 'long', year: 'numeric' });
-  const hostelName = data.hostelName || 'Hostelio Smart Living';
+  const hostelName = (data.hostelName || 'Hostel Residence').trim();
 
-  // 1. Top Gradient / Accent Bar
+  // 1. Top Accent Bar
   doc.setFillColor(primaryColor[0], primaryColor[1], primaryColor[2]);
   doc.rect(0, 0, 210, 8, 'F');
 
-  // 2. Header Branding
+  // 2. Highlighted Hostel Name (Primary Issuer) on Left + Hostelio Brand Pill on Right
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-  doc.text('HOSTELIO', 20, 24);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text('Smart Hostel & Co-Living Cloud', 20, 30);
-
-  // Receipt Header on right
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
+  doc.setFontSize(20);
   doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
-  doc.text('PAYMENT RECEIPT', 190, 24, { align: 'right' });
+  doc.text(hostelName.toUpperCase(), 20, 23, { maxWidth: 118 });
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-  doc.text(`#${receiptNo}`, 190, 31, { align: 'right' });
-
-  // Divider line
-  doc.setDrawColor(226, 232, 240);
-  doc.setLineWidth(0.5);
-  doc.line(20, 36, 190, 36);
-
-  // 3. Status Chip
-  doc.setFillColor(236, 253, 245); // light green
-  doc.roundedRect(148, 42, 42, 8, 2, 2, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(successColor[0], successColor[1], successColor[2]);
-  doc.text('PAID & CONFIRMED', 169, 47.5, { align: 'center' });
-
-  // 4. Meta Information Grid
-  // Left: Billed To (Resident Details)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text('ISSUED TO (RESIDENT)', 20, 47);
+  doc.text('Official Accommodation Payment Receipt', 20, 30);
+
+  // Right side: Hostelio Brand Badge + Receipt Title & Reference
+  doc.setFillColor(238, 242, 255);
+  doc.roundedRect(148, 15, 42, 7.5, 2, 2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+  doc.text('POWERED BY HOSTELIO', 169, 20, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
-  doc.text(data.candidateName || 'Valued Resident', 20, 54);
+  doc.text('PAYMENT RECEIPT', 190, 29, { align: 'right' });
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  if (data.candidatePhone) {
-    doc.text(`Phone: ${data.candidatePhone}`, 20, 60);
-  }
-  const roomInfo = (data.roomNumber || data.bedNumber) 
-    ? `Room: ${data.roomNumber || 'N/A'}  •  Bed: ${data.bedNumber || 'N/A'}`
-    : 'Accommodation Stay';
-  doc.text(roomInfo, 20, 66);
-
-  // Right: Hostel & Dates
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
+  doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+  doc.text(`#${receiptNo}`, 190, 35, { align: 'right' });
+
+  // Divider
+  doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.6);
+  doc.line(20, 41, 190, 41);
+
+  // 3. Resident & Stay Info Cards
+  doc.setFillColor(lightBgColor[0], lightBgColor[1], lightBgColor[2]);
+  doc.roundedRect(20, 47, 82, 34, 3, 3, 'F');
+  doc.roundedRect(108, 47, 82, 34, 3, 3, 'F');
+
+  // Left card: Issued To
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text('PROPERTY DETAILS', 120, 57);
+  doc.text('ISSUED TO (RESIDENT)', 25, 54);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
+  doc.text(data.candidateName || 'Valued Resident', 25, 62, { maxWidth: 72 });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
+  if (data.candidatePhone) {
+    doc.text(`Phone: ${data.candidatePhone}`, 25, 69);
+  }
+  const roomInfo = (data.roomNumber || data.bedNumber)
+    ? `Room ${data.roomNumber || 'N/A'}  •  Bed ${data.bedNumber || 'N/A'}`
+    : 'Accommodation Stay';
+  doc.text(roomInfo, 25, 75);
+
+  // Right card: Hostel & Billing Details
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
+  doc.text('PROPERTY & BILLING INFO', 113, 54);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
-  doc.text(hostelName, 120, 63);
+  doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+  doc.text(hostelName, 113, 62, { maxWidth: 72 });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text(`Date of Issue: ${paidDateFormatted}`, 120, 69);
-  doc.text(`Billing Month: ${billingPeriod}`, 120, 75);
+  doc.text(`Paid Date: ${paidDateFormatted}`, 113, 69);
+  doc.text(`Billing Cycle: ${billingPeriod}`, 113, 75);
 
-  // 5. Line Items Table Box
-  const tableStartY = 85;
-  doc.setFillColor(lightBgColor[0], lightBgColor[1], lightBgColor[2]);
-  doc.rect(20, tableStartY, 170, 10, 'F');
+  // 4. Line Items Table
+  const tableStartY = 90;
+  doc.setFillColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
+  doc.roundedRect(20, tableStartY, 170, 10, 2, 2, 'F');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
+  doc.setFontSize(9);
+  doc.setTextColor(255, 255, 255);
   doc.text('DESCRIPTION', 26, tableStartY + 6.5);
-  doc.text('PERIOD', 110, tableStartY + 6.5);
+  doc.text('PERIOD', 112, tableStartY + 6.5);
   doc.text('AMOUNT', 184, tableStartY + 6.5, { align: 'right' });
 
-  // Table Row: Rent
-  const rowY = tableStartY + 18;
+  const rowY = tableStartY + 19;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
-  doc.text('Hostel Room & Amenities Rent', 26, rowY);
+  doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
+  doc.text('Hostel Accommodation & Mess / Amenities', 26, rowY);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text(`Accommodation dues for ${roomInfo}`, 26, rowY + 5);
+  doc.text(`${hostelName} — ${roomInfo}`, 26, rowY + 5);
+  doc.text(billingPeriod, 112, rowY);
 
-  doc.text(billingPeriod, 110, rowY);
-  
   const baseAmount = Number(data.amount || data.finalAmount || 0);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(darkTextColor[0], darkTextColor[1], darkTextColor[2]);
-  doc.text(`$${baseAmount.toFixed(2)}`, 184, rowY, { align: 'right' });
+  doc.text(`Rs. ${baseAmount.toFixed(2)}`, 184, rowY, { align: 'right' });
 
-  let nextY = rowY + 12;
+  let nextY = rowY + 13;
 
-  // Table Row: Discount (if any)
   const discountAmount = Number(data.discount || 0);
   if (discountAmount > 0) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(successColor[0], successColor[1], successColor[2]);
-    doc.text('Promotional Discount / Credit Applied', 26, nextY);
-    doc.text(`-$${discountAmount.toFixed(2)}`, 184, nextY, { align: 'right' });
+    doc.text('Discount / Credit Applied', 26, nextY);
+    doc.text(`-Rs. ${discountAmount.toFixed(2)}`, 184, nextY, { align: 'right' });
     nextY += 10;
   }
 
-  // Divider above summary
   doc.setDrawColor(226, 232, 240);
+  doc.setLineWidth(0.5);
   doc.line(20, nextY, 190, nextY);
-  nextY += 6;
+  nextY += 8;
 
-  // 6. Summary Totals Box
+  // 5. Round "PAID" Seal Stamp (Left) + Summary Totals Box (Right)
   const summaryBoxY = nextY;
+
+  // Round Seal Stamp centered at (52, summaryBoxY + 17)
+  const sealX = 52;
+  const sealY = summaryBoxY + 17;
+  doc.setDrawColor(successColor[0], successColor[1], successColor[2]);
+  doc.setLineWidth(1.2);
+  doc.circle(sealX, sealY, 17, 'S');
+  doc.setLineWidth(0.4);
+  doc.circle(sealX, sealY, 14.5, 'S');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.5);
+  doc.setTextColor(successColor[0], successColor[1], successColor[2]);
+  doc.text('OFFICIALLY VERIFIED', sealX, sealY - 8.5, { align: 'center', angle: 12 });
+
+  doc.setFontSize(15);
+  doc.text('PAID', sealX, sealY + 2, { align: 'center', angle: 12 });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.5);
+  doc.text(paidDateFormatted, sealX, sealY + 9, { align: 'center', angle: 12 });
+
+  // Summary Totals Box
   doc.setFillColor(241, 245, 249);
-  doc.roundedRect(110, summaryBoxY, 80, 26, 3, 3, 'F');
+  doc.roundedRect(108, summaryBoxY, 82, 32, 3, 3, 'F');
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text('Subtotal:', 116, summaryBoxY + 8);
-  doc.text(`$${baseAmount.toFixed(2)}`, 184, summaryBoxY + 8, { align: 'right' });
+  doc.text('Subtotal:', 115, summaryBoxY + 9);
+  doc.text(`Rs. ${baseAmount.toFixed(2)}`, 184, summaryBoxY + 9, { align: 'right' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.text('Status:', 115, summaryBoxY + 16);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(successColor[0], successColor[1], successColor[2]);
+  doc.text('PAID & CONFIRMED', 184, summaryBoxY + 16, { align: 'right' });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
   doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-  doc.text('Total Paid:', 116, summaryBoxY + 18);
-  doc.setFontSize(13);
-  doc.text(`$${Number(data.finalAmount).toFixed(2)}`, 184, summaryBoxY + 18, { align: 'right' });
+  doc.text('Total Paid:', 115, summaryBoxY + 26);
+  doc.setFontSize(13.5);
+  doc.text(`Rs. ${Number(data.finalAmount).toFixed(2)}`, 184, summaryBoxY + 26, { align: 'right' });
 
-  // 7. Security & Official Verification Stamp
-  const stampY = summaryBoxY + 36;
-  doc.setDrawColor(primaryColor[0], primaryColor[1], primaryColor[2]);
+  // 6. Certification Box
+  const stampY = summaryBoxY + 42;
+  doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
-  doc.roundedRect(20, stampY, 170, 24, 3, 3, 'D');
+  doc.roundedRect(20, stampY, 170, 22, 3, 3, 'D');
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-  doc.text('✓ DIGITALLY CERTIFIED & VERIFIED ELECTRONIC RECEIPT', 26, stampY + 8);
+  doc.text(`CERTIFIED ELECTRONIC RECEIPT — ${hostelName.toUpperCase()}`, 26, stampY + 8);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
-  doc.text('This document confirms full clearance of hostel accommodation dues for the indicated cycle.', 26, stampY + 14);
-  doc.text(`Receipt Reference: ${receiptNo}  •  Auth Token: SEC-${receiptNo.slice(-4)}-${Date.now().toString().slice(-4)}`, 26, stampY + 19);
+  doc.text(`Receipt Reference: #${receiptNo}  •  Issued on ${paidDateFormatted}`, 26, stampY + 15);
 
-  // 8. Footer
+  // 7. Footer
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(148, 163, 184);
-  doc.text('Thank you for choosing Hostelio. For inquiries, please contact your hostel administrator.', 105, 275, { align: 'center' });
-  doc.text('Hostelio B2B SaaS Cloud  •  www.hostelio.com', 105, 280, { align: 'center' });
+  doc.text(`Issued by ${hostelName}. Powered by Hostelio.`, 105, 276, { align: 'center' });
 
   return doc;
 }
 
 export function downloadReceiptPdf(data: ReceiptData): string {
   const doc = generateReceiptPdf(data);
-  const receiptNo = data.paymentId 
-    ? `REC-${data.paymentId.substring(0, 8).toUpperCase()}` 
+  const receiptNo = data.paymentId
+    ? `REC-${data.paymentId.substring(0, 8).toUpperCase()}`
     : `REC-${Date.now().toString().slice(-6)}`;
-  
+
   const filename = `Receipt_${receiptNo}_${(data.candidateName || 'Resident').replace(/\s+/g, '_')}.pdf`;
   doc.save(filename);
   return filename;

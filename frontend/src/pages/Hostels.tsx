@@ -1,12 +1,19 @@
 import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
-import { Plus, MapPin, Building2, Edit2, ShieldAlert, Sparkles, X } from 'lucide-react';
+import { Plus, MapPin, Building2, Edit2, ShieldAlert, Sparkles, X, QrCode } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
+import { InlineError } from '../components/ui/InlineError';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
+import HostelQrModal from '../components/HostelQrModal';
 
 export default function Hostels() {
+  const toast = useToast();
   const [hostels, setHostels] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [qrHostel, setQrHostel] = useState<{ id: string; name: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState({
     name: '',
     licenseHolderName: '',
@@ -27,6 +34,9 @@ export default function Hostels() {
       if (res.ok) {
         const data = await res.json();
         setHostels(data);
+        if (data.length > 0 && !localStorage.getItem('hostelId')) {
+          localStorage.setItem('hostelId', data[0].id);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -71,8 +81,22 @@ export default function Hostels() {
     setShowModal(true);
   };
 
+  const validateHostelForm = () => {
+    const next: Record<string, string> = {};
+    if (!formData.name.trim()) next.name = 'Hostel name is required.';
+    if (!formData.licenseHolderName.trim()) next.licenseHolderName = 'License holder is required.';
+    if (!formData.licenseNumber.trim()) next.licenseNumber = 'License number is required.';
+    if (!formData.address.trim()) next.address = 'Address is required.';
+    if (!formData.city.trim()) next.city = 'City is required.';
+    if (!formData.state.trim()) next.state = 'State is required.';
+    if (!formData.pincode.trim()) next.pincode = 'Pincode is required.';
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
   const handleSaveHostel = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validateHostelForm()) return;
     try {
       const url = editingId 
         ? `${API_BASE_URL}/api/Hostels/${editingId}` 
@@ -89,40 +113,47 @@ export default function Hostels() {
       });
 
       if (res.ok) {
+        const savedData = await res.json().catch(() => null);
+        const createdName = formData.name.trim();
+        const wasCreating = !editingId;
         setShowModal(false);
-        fetchHostels();
-      } else {
-        const text = await res.text();
-        try {
-          const err = JSON.parse(text);
-          if (err.errors) {
-            const msgs = Object.values(err.errors).flat().join('\n');
-            alert(`Validation Error:\n${msgs}`);
-          } else {
-            alert(err.message || text);
-          }
-        } catch {
-          alert(`Server Error: ${res.status}\n${text.substring(0, 100)}`);
+        setFieldErrors({});
+        toast.success(
+          editingId ? 'Hostel details and policies updated.' : 'New hostel created successfully.',
+          editingId ? 'Property Updated' : 'Hostel Created'
+        );
+        await fetchHostels();
+        if (wasCreating && savedData?.hostelId) {
+          setQrHostel({ id: savedData.hostelId, name: createdName });
         }
+      } else {
+        const parsed = await parseApiError(res, 'Could not save hostel details.');
+        if (Object.keys(parsed.fieldErrors).length > 0) {
+          setFieldErrors(parsed.fieldErrors);
+        }
+        toast.error(parsed.message, 'Save Failed');
       }
-    } catch (e: any) {
-      alert(e.message);
-      console.error(e);
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to save hostel right now.'), 'Network Error');
     }
   };
 
   return (
-    <div style={{ padding: '40px 60px' }}>
+    <div className="page-container">
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 40 }}>
+      <div className="page-header">
         <div>
           <h1 style={{ fontSize: '2rem', marginBottom: 5 }}>My Hostels</h1>
           <p style={{ color: 'var(--text-secondary)' }}>Manage properties, resident facilities, and hostel rules/terms.</p>
         </div>
-        <button className="btn btn-primary" onClick={openAddModal}>
-          <Plus size={18} /> Add New Hostel
-        </button>
+        {(localStorage.getItem('userRole') === 'SuperAdmin' || hostels.length === 0) && (
+          <div className="page-header-actions">
+            <button className="btn btn-primary" onClick={openAddModal}>
+              <Plus size={18} /> Add New Hostel
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Hostels Grid */}
@@ -133,7 +164,7 @@ export default function Hostels() {
           You have no hostels yet. Add one to get started!
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))', gap: 24 }}>
+        <div className="responsive-grid-lg">
           {hostels.map(hostel => (
             <div key={hostel.id} className="glass-panel animate-fade-in" style={{ padding: 24, position: 'relative', display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -149,13 +180,24 @@ export default function Hostels() {
                   </div>
                 </div>
 
-                <button 
-                  onClick={() => openEditModal(hostel)}
-                  className="btn-glass"
-                  style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem' }}
-                >
-                  <Edit2 size={14} /> Edit
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setQrHostel({ id: hostel.id, name: hostel.name })}
+                    className="btn-glass"
+                    style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', color: '#a5b4fc' }}
+                    title="View & Download Onboarding QR"
+                  >
+                    <QrCode size={14} /> QR
+                  </button>
+                  <button
+                    onClick={() => openEditModal(hostel)}
+                    className="btn-glass"
+                    style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem' }}
+                  >
+                    <Edit2 size={14} /> Edit
+                  </button>
+                </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -201,8 +243,8 @@ export default function Hostels() {
 
       {/* Add / Edit Hostel Modal */}
       {showModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 680, padding: 32, maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card-lg">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
               <h2 style={{ fontSize: '1.4rem', fontWeight: 700 }}>
                 {editingId ? 'Edit Property & Policies' : 'Add New Hostel'}
@@ -215,40 +257,110 @@ export default function Hostels() {
               </button>
             </div>
             
-            <form onSubmit={handleSaveHostel}>
+            <form onSubmit={handleSaveHostel} noValidate>
               <div className="input-group">
                 <label>Hostel Name</label>
-                <input type="text" className="input-field" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} required />
+                <input
+                  type="text"
+                  className={`input-field ${fieldErrors.name ? 'input-invalid' : ''}`}
+                  value={formData.name}
+                  onChange={e => {
+                    setFormData({ ...formData, name: e.target.value });
+                    if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: '' }));
+                  }}
+                  required
+                />
+                <InlineError message={fieldErrors.name} />
               </div>
 
-              <div style={{ display: 'flex', gap: 16 }}>
+              <div className="form-row">
                 <div className="input-group" style={{ flex: 1 }}>
                   <label>License Holder</label>
-                  <input type="text" className="input-field" value={formData.licenseHolderName} onChange={e => setFormData({...formData, licenseHolderName: e.target.value})} required />
+                  <input
+                    type="text"
+                    className={`input-field ${fieldErrors.licenseHolderName ? 'input-invalid' : ''}`}
+                    value={formData.licenseHolderName}
+                    onChange={e => {
+                      setFormData({ ...formData, licenseHolderName: e.target.value });
+                      if (fieldErrors.licenseHolderName) setFieldErrors(prev => ({ ...prev, licenseHolderName: '' }));
+                    }}
+                    required
+                  />
+                  <InlineError message={fieldErrors.licenseHolderName} />
                 </div>
                 <div className="input-group" style={{ flex: 1 }}>
                   <label>License Number</label>
-                  <input type="text" className="input-field" value={formData.licenseNumber} onChange={e => setFormData({...formData, licenseNumber: e.target.value})} required />
+                  <input
+                    type="text"
+                    className={`input-field ${fieldErrors.licenseNumber ? 'input-invalid' : ''}`}
+                    value={formData.licenseNumber}
+                    onChange={e => {
+                      setFormData({ ...formData, licenseNumber: e.target.value });
+                      if (fieldErrors.licenseNumber) setFieldErrors(prev => ({ ...prev, licenseNumber: '' }));
+                    }}
+                    required
+                  />
+                  <InlineError message={fieldErrors.licenseNumber} />
                 </div>
               </div>
               
               <div className="input-group">
                 <label>Address</label>
-                <input type="text" className="input-field" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} required />
+                <input
+                  type="text"
+                  className={`input-field ${fieldErrors.address ? 'input-invalid' : ''}`}
+                  value={formData.address}
+                  onChange={e => {
+                    setFormData({ ...formData, address: e.target.value });
+                    if (fieldErrors.address) setFieldErrors(prev => ({ ...prev, address: '' }));
+                  }}
+                  required
+                />
+                <InlineError message={fieldErrors.address} />
               </div>
 
-              <div style={{ display: 'flex', gap: 16 }}>
+              <div className="form-row">
                 <div className="input-group" style={{ flex: 1 }}>
                   <label>City</label>
-                  <input type="text" className="input-field" value={formData.city} onChange={e => setFormData({...formData, city: e.target.value})} required />
+                  <input
+                    type="text"
+                    className={`input-field ${fieldErrors.city ? 'input-invalid' : ''}`}
+                    value={formData.city}
+                    onChange={e => {
+                      setFormData({ ...formData, city: e.target.value });
+                      if (fieldErrors.city) setFieldErrors(prev => ({ ...prev, city: '' }));
+                    }}
+                    required
+                  />
+                  <InlineError message={fieldErrors.city} />
                 </div>
                 <div className="input-group" style={{ flex: 1 }}>
                   <label>State</label>
-                  <input type="text" className="input-field" value={formData.state} onChange={e => setFormData({...formData, state: e.target.value})} required />
+                  <input
+                    type="text"
+                    className={`input-field ${fieldErrors.state ? 'input-invalid' : ''}`}
+                    value={formData.state}
+                    onChange={e => {
+                      setFormData({ ...formData, state: e.target.value });
+                      if (fieldErrors.state) setFieldErrors(prev => ({ ...prev, state: '' }));
+                    }}
+                    required
+                  />
+                  <InlineError message={fieldErrors.state} />
                 </div>
                 <div className="input-group" style={{ flex: 1 }}>
                   <label>Pincode</label>
-                  <input type="text" className="input-field" value={formData.pincode} onChange={e => setFormData({...formData, pincode: e.target.value})} required />
+                  <input
+                    type="text"
+                    className={`input-field ${fieldErrors.pincode ? 'input-invalid' : ''}`}
+                    value={formData.pincode}
+                    onChange={e => {
+                      setFormData({ ...formData, pincode: e.target.value });
+                      if (fieldErrors.pincode) setFieldErrors(prev => ({ ...prev, pincode: '' }));
+                    }}
+                    required
+                  />
+                  <InlineError message={fieldErrors.pincode} />
                 </div>
               </div>
 
@@ -304,6 +416,8 @@ export default function Hostels() {
           </div>
         </div>
       )}
+
+      <HostelQrModal hostel={qrHostel} onClose={() => setQrHostel(null)} />
 
     </div>
   );

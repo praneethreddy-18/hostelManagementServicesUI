@@ -1,6 +1,8 @@
 import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
 import { Sparkles, ShieldAlert, Building2, Check, Plus, Trash2, Save, AlertCircle, FileText } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
 
 interface Hostel {
   id: string;
@@ -16,6 +18,7 @@ interface Hostel {
 }
 
 export default function FacilitiesAndRules() {
+  const toast = useToast();
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [selectedHostelId, setSelectedHostelId] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -160,6 +163,7 @@ export default function FacilitiesAndRules() {
 
       if (res.ok) {
         setSaveSuccess(true);
+        toast.success(`Facilities and rules updated for ${activeHostel.name}.`, 'Changes Published');
         // Refresh local hostel array
         setHostels(prev => prev.map(h => h.id === selectedHostelId ? {
           ...h,
@@ -168,11 +172,11 @@ export default function FacilitiesAndRules() {
         } : h));
         setTimeout(() => setSaveSuccess(false), 4000);
       } else {
-        const errText = await res.text();
-        alert(`Failed to save: ${errText}`);
+        const parsed = await parseApiError(res, 'Failed to save facilities and rules.');
+        toast.error(parsed.message, 'Save Failed');
       }
-    } catch (e: any) {
-      alert(`Error saving: ${e.message}`);
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to save settings right now.'), 'Network Error');
     } finally {
       setSaving(false);
     }
@@ -201,10 +205,10 @@ export default function FacilitiesAndRules() {
   const currentHostel = hostels.find(h => h.id === selectedHostelId);
 
   return (
-    <div style={{ padding: '40px 60px' }}>
+    <div className="page-container">
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 30 }}>
+      <div className="page-header">
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(99,102,241,0.15)', color: 'var(--accent-primary)', borderRadius: 100, fontSize: '0.8rem', fontWeight: 600, marginBottom: 10 }}>
             ADMIN ACCESS ONLY
@@ -216,24 +220,26 @@ export default function FacilitiesAndRules() {
         </div>
 
         {/* Global Save Button */}
-        <button 
-          className="btn btn-primary" 
-          onClick={handleSave} 
-          disabled={saving}
-          style={{ padding: '12px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
-        >
-          {saving ? (
-            'Saving changes...'
-          ) : saveSuccess ? (
-            <>
-              <Check size={18} color="#10b981" /> Saved Successfully!
-            </>
-          ) : (
-            <>
-              <Save size={18} /> Save & Publish
-            </>
-          )}
-        </button>
+        <div className="page-header-actions">
+          <button 
+            className="btn btn-primary" 
+            onClick={handleSave} 
+            disabled={saving}
+            style={{ padding: '12px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
+          >
+            {saving ? (
+              'Saving changes...'
+            ) : saveSuccess ? (
+              <>
+                <Check size={18} color="#10b981" /> Saved Successfully!
+              </>
+            ) : (
+              <>
+                <Save size={18} /> Save & Publish
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Hostel Selector bar */}
@@ -264,7 +270,7 @@ export default function FacilitiesAndRules() {
       </div>
 
       {/* Segregated Sub-Tabs */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
+      <div className="tabs-scroll" style={{ marginBottom: 24, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 12 }}>
         <button
           onClick={() => setActiveSubTab('facilities')}
           className={activeSubTab === 'facilities' ? 'btn btn-primary' : 'btn btn-glass'}
@@ -316,7 +322,7 @@ export default function FacilitiesAndRules() {
           </div>
 
           {/* Input to add custom facility */}
-          <div style={{ display: 'flex', gap: 12, marginBottom: 24, maxWidth: 650 }}>
+          <div className="form-row" style={{ marginBottom: 24, maxWidth: 650 }}>
             <input
               type="text"
               className="input-field"

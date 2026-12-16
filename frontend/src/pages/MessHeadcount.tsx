@@ -1,34 +1,53 @@
 import { API_BASE_URL } from '../config/api';
 import { useState, useEffect } from 'react';
-import { 
-  UtensilsCrossed, 
-  Coffee, 
-  Sun, 
-  Moon, 
-  Users, 
-  TrendingDown, 
-  Printer, 
-  RefreshCw, 
+import {
+  UtensilsCrossed,
+  Coffee,
+  Sun,
+  Moon,
+  Users,
+  Printer,
+  RefreshCw,
   Building2,
-  CheckCircle2,
-  ChefHat,
-  Scale
+  Phone,
+  BedDouble,
+  UserX
 } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
+import { formatNetworkError, parseApiError } from '../utils/apiError';
+import ResidentDetailModal, { ResidentAvatar } from '../components/ResidentDetailModal';
+
+interface SkippedMealResident {
+  candidateId: string;
+  fullName: string;
+  photoUrl: string;
+  phoneNumber: string;
+  roomNumber: string;
+  bedNumber: string;
+  skippedBreakfast: boolean;
+  skippedLunch: boolean;
+  skippedDinner: boolean;
+}
+
+interface MealHeadcount {
+  totalResidents: number;
+  breakfastCount: number;
+  lunchCount: number;
+  dinnerCount: number;
+  skippingBreakfast: number;
+  skippingLunch: number;
+  skippingDinner: number;
+  skippedResidents?: SkippedMealResident[];
+}
 
 export default function MessHeadcount() {
+  const toast = useToast();
   const [hostels, setHostels] = useState<any[]>([]);
   const [selectedHostelId, setSelectedHostelId] = useState<string>('');
-  const [headcount, setHeadcount] = useState<{
-    totalResidents: number;
-    breakfastCount: number;
-    lunchCount: number;
-    dinnerCount: number;
-    skippingBreakfast: number;
-    skippingLunch: number;
-    skippingDinner: number;
-  } | null>(null);
+  const [headcount, setHeadcount] = useState<MealHeadcount | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [plateCost, setPlateCost] = useState<number>(3.00); // Default $3 / ₹75 per plate
+  const [mealFilter, setMealFilter] = useState<'all' | 'breakfast' | 'lunch' | 'dinner'>('all');
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchHostels();
@@ -50,7 +69,9 @@ export default function MessHeadcount() {
         const data = await res.json();
         setHostels(data);
         if (data.length > 0) {
-          setSelectedHostelId(data[0].id);
+          const stored = localStorage.getItem('hostelId') || '';
+          const valid = data.find((h: any) => h.id === stored)?.id || data[0].id;
+          setSelectedHostelId(valid);
         }
       }
     } catch (err) {
@@ -69,25 +90,32 @@ export default function MessHeadcount() {
       if (res.ok) {
         const data = await res.json();
         setHeadcount(data);
+      } else {
+        const parsed = await parseApiError(res, 'Could not load meal headcount.');
+        toast.error(parsed.message, 'Headcount Load Failed');
       }
-    } catch (err) {
-      console.error('Failed to fetch headcount', err);
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Unable to load meal headcount right now.'), 'Network Error');
     }
   };
 
-  const totalSkipped = (headcount?.skippingBreakfast || 0) + (headcount?.skippingLunch || 0) + (headcount?.skippingDinner || 0);
-  const dailySavings = totalSkipped * plateCost;
-  const monthlySavings = dailySavings * 30;
-
-  // Food quantity estimation formulas
-  const riceKg = Math.round(((headcount?.lunchCount || 0) + (headcount?.dinnerCount || 0)) * 0.12 * 10) / 10;
-  const rotisCount = ((headcount?.lunchCount || 0) + (headcount?.dinnerCount || 0)) * 3;
-  const dalLitres = Math.round(((headcount?.lunchCount || 0) + (headcount?.dinnerCount || 0)) * 0.18 * 10) / 10;
+  const hasSkippedCounts = (headcount?.skippingBreakfast || 0) + (headcount?.skippingLunch || 0) + (headcount?.skippingDinner || 0) > 0;
+  const apiMissingSkippedList = hasSkippedCounts && headcount?.skippedResidents === undefined;
+  const skippedList = headcount?.skippedResidents || [];
+  const filteredSkipped = skippedList.filter(r => {
+    if (mealFilter === 'breakfast') return r.skippedBreakfast;
+    if (mealFilter === 'lunch') return r.skippedLunch;
+    if (mealFilter === 'dinner') return r.skippedDinner;
+    return true;
+  });
 
   const handlePrintKitchenSlip = () => {
     const selectedHostel = hostels.find(h => h.id === selectedHostelId)?.name || 'Hostel Kitchen';
     const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
+    if (!printWindow) {
+      toast.warning('Pop-up blocked by browser. Please allow pop-ups to print the chef slip.', 'Pop-up Blocked');
+      return;
+    }
 
     printWindow.document.write(`
       <html>
@@ -104,8 +132,6 @@ export default function MessHeadcount() {
             th { background: #f3f4f6; font-size: 13px; text-transform: uppercase; }
             .count { font-size: 18px; font-weight: bold; color: #059669; }
             .skip { font-size: 14px; color: #dc2626; font-weight: bold; }
-            .prep { background: #f8fafc; padding: 14px; border-radius: 8px; margin-top: 20px; border: 1px solid #e2e8f0; }
-            .footer { text-align: center; font-size: 12px; color: #888; margin-top: 24px; }
           </style>
         </head>
         <body>
@@ -127,38 +153,25 @@ export default function MessHeadcount() {
               </thead>
               <tbody>
                 <tr>
-                  <td>🍳 Breakfast</td>
+                  <td>Breakfast</td>
                   <td>07:30 - 09:30 AM</td>
                   <td class="count">${headcount?.breakfastCount || 0} plates</td>
                   <td class="skip">-${headcount?.skippingBreakfast || 0}</td>
                 </tr>
                 <tr>
-                  <td>🍛 Lunch</td>
+                  <td>Lunch</td>
                   <td>12:30 - 02:30 PM</td>
                   <td class="count">${headcount?.lunchCount || 0} plates</td>
                   <td class="skip">-${headcount?.skippingLunch || 0}</td>
                 </tr>
                 <tr>
-                  <td>🍲 Dinner</td>
+                  <td>Dinner</td>
                   <td>07:30 - 10:00 PM</td>
                   <td class="count">${headcount?.dinnerCount || 0} plates</td>
                   <td class="skip">-${headcount?.skippingDinner || 0}</td>
                 </tr>
               </tbody>
             </table>
-
-            <div class="prep">
-              <strong style="color: #4f46e5;">Recommended Raw Materials to Prepare:</strong>
-              <div style="margin-top: 8px; font-size: 14px; line-height: 1.6;">
-                • Raw Rice: ~${riceKg} Kg<br/>
-                • Chapatis / Rotis: ~${rotisCount} Pieces<br/>
-                • Dal / Sambar: ~${dalLitres} Litres
-              </div>
-            </div>
-
-            <div class="footer">
-              Generated by Hostelio Smart Mess System • Eco Food-Waste Prevention Slip
-            </div>
           </div>
           <script>
             window.onload = () => { window.print(); window.setTimeout(() => window.close(), 500); }
@@ -180,24 +193,23 @@ export default function MessHeadcount() {
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 60 }}>
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 32 }}>
+      <div className="page-header">
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '4px 12px', background: 'rgba(99,102,241,0.1)', color: 'var(--accent-primary)', borderRadius: 100, fontSize: '0.85rem', fontWeight: 600, marginBottom: 8 }}>
-            <UtensilsCrossed size={16} /> Kitchen & Mess Intelligence
+            <UtensilsCrossed size={16} /> Mess & Food Tracker
           </div>
-          <h1 style={{ fontSize: '2.2rem', margin: '0 0 6px 0' }}>Daily Food Headcount & Waste Saver</h1>
+          <h1 style={{ fontSize: '2.2rem', margin: '0 0 6px 0' }}>Daily Food Headcount</h1>
           <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '1rem' }}>
-            Live resident attendance for today's meals. Accurately measure portions, eliminate food wastage, and save thousands in grocery costs.
+            Live resident meal attendance and residents who skipped meals today.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {/* Hostel Switcher */}
+        <div className="page-header-actions">
           {hostels.length > 1 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)' }}>
               <Building2 size={16} color="var(--accent-primary)" />
-              <select 
-                value={selectedHostelId} 
+              <select
+                value={selectedHostelId}
                 onChange={(e) => setSelectedHostelId(e.target.value)}
                 style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '0.9rem', outline: 'none', cursor: 'pointer' }}
               >
@@ -208,8 +220,8 @@ export default function MessHeadcount() {
             </div>
           )}
 
-          <button 
-            onClick={() => selectedHostelId && fetchHeadcount(selectedHostelId)} 
+          <button
+            onClick={() => selectedHostelId && fetchHeadcount(selectedHostelId)}
             className="btn btn-glass"
             style={{ padding: '8px 14px' }}
             title="Refresh counts"
@@ -217,8 +229,8 @@ export default function MessHeadcount() {
             <RefreshCw size={16} /> Refresh
           </button>
 
-          <button 
-            onClick={handlePrintKitchenSlip} 
+          <button
+            onClick={handlePrintKitchenSlip}
             className="btn btn-primary"
             style={{ padding: '8px 18px', gap: 8 }}
           >
@@ -228,8 +240,7 @@ export default function MessHeadcount() {
       </div>
 
       {/* Top Headcount Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20, marginBottom: 32 }}>
-        {/* Total Residents */}
+      <div className="responsive-grid-sm" style={{ marginBottom: 28 }}>
         <div className="glass-panel" style={{ padding: 24 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 600 }}>Total Residents</span>
@@ -245,7 +256,6 @@ export default function MessHeadcount() {
           </div>
         </div>
 
-        {/* Breakfast Headcount */}
         <div className="glass-panel" style={{ padding: 24, borderTop: '3px solid #f59e0b' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 600 }}>Breakfast Count</span>
@@ -266,7 +276,6 @@ export default function MessHeadcount() {
           </div>
         </div>
 
-        {/* Lunch Headcount */}
         <div className="glass-panel" style={{ padding: 24, borderTop: '3px solid #3b82f6' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 600 }}>Lunch Count</span>
@@ -287,7 +296,6 @@ export default function MessHeadcount() {
           </div>
         </div>
 
-        {/* Dinner Headcount */}
         <div className="glass-panel" style={{ padding: 24, borderTop: '3px solid #8b5cf6' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', fontWeight: 600 }}>Dinner Count</span>
@@ -309,140 +317,132 @@ export default function MessHeadcount() {
         </div>
       </div>
 
-      {/* Main Grid: Kitchen Portions & Cost Savings */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: 24, marginBottom: 32 }}>
-        
-        {/* Kitchen Recipe Portion Estimator */}
-        <div className="glass-panel" style={{ padding: 30 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(16,185,129,0.12)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ChefHat size={22} />
+      {/* Residents Skipping Meals Today */}
+      <div className="glass-panel" style={{ padding: 24 }}>
+        <div className="toolbar-row" style={{ marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(239,68,68,0.12)', color: '#f87171', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <UserX size={20} />
             </div>
             <div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Chef's Cooking Quantity Estimator</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: 0 }}>
-                Automatic ingredient scaling calculated from today's active lunch & dinner headcount.
-              </p>
+              <h3 style={{ fontSize: '1.15rem', margin: 0 }}>Residents Skipping Meals Today</h3>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                Click any resident to view their full profile details
+              </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px 20px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '1rem' }}>🍚 Raw Rice</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Calculated @ ~120g per dining resident</div>
-              </div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#10b981' }}>
-                {riceKg} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Kg</span>
-              </div>
-            </div>
-
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px 20px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '1rem' }}>🫓 Chapatis / Rotis</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Calculated @ 3 pieces per resident</div>
-              </div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#f59e0b' }}>
-                {rotisCount} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Pieces</span>
-              </div>
-            </div>
-
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px 20px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '1rem' }}>🍲 Dal / Curry Gravy</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Calculated @ ~180ml per dining resident</div>
-              </div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#3b82f6' }}>
-                {dalLitres} <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Litres</span>
-              </div>
-            </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {([
+              { key: 'all', label: `All (${skippedList.length})` },
+              { key: 'breakfast', label: `Breakfast (${headcount?.skippingBreakfast || 0})` },
+              { key: 'lunch', label: `Lunch (${headcount?.skippingLunch || 0})` },
+              { key: 'dinner', label: `Dinner (${headcount?.skippingDinner || 0})` }
+            ] as const).map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setMealFilter(tab.key)}
+                className={mealFilter === tab.key ? 'btn btn-primary' : 'btn btn-glass'}
+                style={{ padding: '6px 14px', fontSize: '0.82rem', borderRadius: 8 }}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Food Waste & Financial Savings Calculator */}
-        <div className="glass-panel" style={{ padding: 30, background: 'linear-gradient(135deg, rgba(16,185,129,0.05) 0%, rgba(15,23,42,0) 100%)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(16,185,129,0.15)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <TrendingDown size={22} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Smart Food Cost Savings</h3>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: 0 }}>
-                Realized savings from residents skipping meals in advance.
-              </p>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16, marginBottom: 20 }}>
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: 18, borderRadius: 12 }}>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 6 }}>Plates Saved Today</div>
-              <div style={{ fontSize: '1.8rem', fontWeight: 700, color: '#10b981' }}>
-                {totalSkipped}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
-                Unprepared meal portions
-              </div>
-            </div>
-
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: 18, borderRadius: 12 }}>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: 6 }}>Est. Today's Savings</div>
-              <div style={{ fontSize: '1.8rem', fontWeight: 700, color: '#10b981' }}>
-                ${dailySavings.toFixed(2)}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)', marginTop: 4 }}>
-                Direct grocery preservation
-              </div>
-            </div>
-          </div>
-
-          <div style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.2)', padding: 20, borderRadius: 12, marginBottom: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '1.1rem', color: '#10b981' }}>Projected Monthly Savings</div>
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Based on current daily opt-out pattern (30 days)</div>
-              </div>
-              <div style={{ fontSize: '2rem', fontWeight: 800, color: '#10b981' }}>
-                ${monthlySavings.toFixed(0)}
-              </div>
-            </div>
-          </div>
-
-          {/* Average Cost Configuration */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'rgba(255,255,255,0.02)', borderRadius: 10 }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Avg. Raw Food Cost per Plate:</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>$</span>
-              <input 
-                type="number" 
-                step="0.5"
-                min="0.5" 
-                max="50" 
-                value={plateCost} 
-                onChange={(e) => setPlateCost(Number(e.target.value) || 0)}
-                style={{ width: 70, padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.3)', color: '#fff', fontSize: '0.85rem', textAlign: 'center' }}
-              />
-            </div>
-          </div>
+        <div className="table-responsive">
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                <th style={{ padding: '12px 10px', fontWeight: 500 }}>Resident</th>
+                <th style={{ padding: '12px 10px', fontWeight: 500 }}>Contact</th>
+                <th style={{ padding: '12px 10px', fontWeight: 500 }}>Room / Bed</th>
+                <th style={{ padding: '12px 10px', fontWeight: 500 }}>Skipped Meals</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apiMissingSkippedList ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: '36px 10px', textAlign: 'center', color: '#f59e0b' }}>
+                    Skipped meal counts were detected, but the backend API needs to be restarted to return resident details.
+                  </td>
+                </tr>
+              ) : filteredSkipped.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: '36px 10px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                    No residents have skipped {mealFilter === 'all' ? 'any meals' : mealFilter} today.
+                  </td>
+                </tr>
+              ) : (
+                filteredSkipped.map(r => (
+                  <tr key={r.candidateId} className="table-row-hover" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                    <td style={{ padding: '14px 10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCandidateId(r.candidateId)}
+                        title="View resident details"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          color: '#fff',
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <ResidentAvatar fullName={r.fullName} photoUrl={r.photoUrl} size={36} />
+                        <span style={{ fontWeight: 600, textDecoration: 'underline', textDecorationColor: 'rgba(165,180,252,0.4)', textUnderlineOffset: 3 }}>
+                          {r.fullName}
+                        </span>
+                      </button>
+                    </td>
+                    <td style={{ padding: '14px 10px', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Phone size={13} /> {r.phoneNumber || 'N/A'}
+                      </span>
+                    </td>
+                    <td style={{ padding: '14px 10px', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <BedDouble size={14} /> Room {r.roomNumber} &bull; Bed {r.bedNumber}
+                      </span>
+                    </td>
+                    <td style={{ padding: '14px 10px' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {r.skippedBreakfast && (
+                          <span style={{ padding: '3px 10px', borderRadius: 100, fontSize: '0.76rem', fontWeight: 600, background: 'rgba(245,158,11,0.14)', color: '#f59e0b' }}>
+                            Breakfast
+                          </span>
+                        )}
+                        {r.skippedLunch && (
+                          <span style={{ padding: '3px 10px', borderRadius: 100, fontSize: '0.76rem', fontWeight: 600, background: 'rgba(59,130,246,0.14)', color: '#60a5fa' }}>
+                            Lunch
+                          </span>
+                        )}
+                        {r.skippedDinner && (
+                          <span style={{ padding: '3px 10px', borderRadius: 100, fontSize: '0.76rem', fontWeight: 600, background: 'rgba(139,92,246,0.16)', color: '#a78bfa' }}>
+                            Dinner
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Pro SaaS Value Badge */}
-      <div className="glass-panel" style={{ padding: 24, border: '1px solid rgba(99,102,241,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 12, background: 'linear-gradient(135deg, #6366f1, #a855f7)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
-            <Scale size={22} />
-          </div>
-          <div>
-            <h4 style={{ margin: '0 0 4px 0', fontSize: '1.05rem', fontWeight: 700 }}>Hostelio Zero-Waste Advantage</h4>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              Hostels using Hostelio Mess Tracker report an average of <strong>18-24% reduction in monthly mess food expenses</strong> while improving resident dining satisfaction.
-            </p>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#10b981', fontWeight: 700, fontSize: '0.9rem' }}>
-          <CheckCircle2 size={18} /> Active Feature in Hostelio Pro
-        </div>
-      </div>
+      <ResidentDetailModal
+        candidateId={selectedCandidateId}
+        onClose={() => setSelectedCandidateId(null)}
+        onDeleted={() => selectedHostelId && fetchHeadcount(selectedHostelId)}
+      />
     </div>
   );
 }

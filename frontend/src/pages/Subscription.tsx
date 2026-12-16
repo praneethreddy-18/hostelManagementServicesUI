@@ -11,8 +11,10 @@ import {
   ShieldCheck,
   X
 } from 'lucide-react';
+import { useToast } from '../components/ui/ToastProvider';
 
 export default function Subscription() {
+  const toast = useToast();
   const [stats, setStats] = useState<any>({
     totalHostels: 1,
     totalBeds: 24,
@@ -96,6 +98,7 @@ export default function Subscription() {
   const handleConfirmUpgrade = () => {
     setCurrentPlan(selectedPlanToUpgrade);
     setUpgradeSuccess(true);
+    toast.success(`Switched active subscription to ${planConfigs[selectedPlanToUpgrade].name}.`, 'Plan Activated');
     setTimeout(() => {
       setUpgradeSuccess(false);
       setShowUpgradeModal(false);
@@ -103,10 +106,10 @@ export default function Subscription() {
   };
 
   return (
-    <div style={{ padding: '40px 60px' }}>
+    <div className="page-container">
       
       {/* Page Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 36 }}>
+      <div className="page-header">
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', background: 'rgba(99,102,241,0.15)', color: 'var(--accent-primary)', borderRadius: 100, fontSize: '0.8rem', fontWeight: 600, marginBottom: 10 }}>
             SAAS ACCOUNT & BILLING
@@ -117,13 +120,15 @@ export default function Subscription() {
           </p>
         </div>
 
-        <button 
-          className="btn btn-primary" 
-          onClick={() => setShowUpgradeModal(true)}
-          style={{ padding: '12px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
-        >
-          <Zap size={18} /> Upgrade Plan
-        </button>
+        <div className="page-header-actions">
+          <button 
+            className="btn btn-primary" 
+            onClick={() => setShowUpgradeModal(true)}
+            style={{ padding: '12px 24px', display: 'flex', alignItems: 'center', gap: 8 }}
+          >
+            <Zap size={18} /> Upgrade Plan
+          </button>
+        </div>
       </div>
 
       {/* Current Active Plan Overview Card */}
@@ -256,7 +261,7 @@ export default function Subscription() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
+      <div className="responsive-grid-lg" style={{ gap: 24 }}>
         
         {/* Starter Plan */}
         <div className="glass-panel" style={{ padding: 28, borderRadius: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', border: currentPlan === 'starter' ? '2px solid var(--accent-primary)' : '1px solid rgba(255,255,255,0.08)' }}>
@@ -365,8 +370,8 @@ export default function Subscription() {
 
       {/* Upgrade / Checkout Modal */}
       {showUpgradeModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div className="glass-panel animate-fade-in" style={{ width: 540, padding: 36, borderRadius: 24 }}>
+        <div className="modal-overlay">
+          <div className="glass-panel animate-fade-in modal-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--gradient-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
