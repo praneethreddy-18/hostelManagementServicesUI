@@ -53,7 +53,7 @@ const compressImageToDataUrl = (file: File, maxDim = 256): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-export default function Residents() {
+export default function Residents({ initialSubTab = 'residents' }: { initialSubTab?: 'residents' | 'pending' }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [candidates, setCandidates] = useState<any[]>([]);
@@ -67,7 +67,11 @@ export default function Residents() {
   const [kycResident, setKycResident] = useState<any | null>(null);
   const [detailResident, setDetailResident] = useState<any | null>(null);
   const [openMenu, setOpenMenu] = useState<{ resident: any; top: number; right: number; openUpward: boolean } | null>(null);
-  const [activeSubTab, setActiveSubTab] = useState<'residents' | 'pending'>('residents');
+  const [activeSubTab, setActiveSubTab] = useState<'residents' | 'pending'>(initialSubTab);
+
+  useEffect(() => {
+    setActiveSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [onboardingRequests, setOnboardingRequests] = useState<any[]>([]);
   const [approvingRequest, setApprovingRequest] = useState<any | null>(null);
   const [approveBedId, setApproveBedId] = useState('');
@@ -137,6 +141,8 @@ export default function Residents() {
         setOnboardingRequests(await resReq.json());
       } else {
         setOnboardingRequests([]);
+        const parsed = await parseApiError(resReq, 'Unable to load pending onboarding requests.');
+        toast.error(parsed.message, 'Onboarding Load Failed');
       }
     } catch (e) {
       console.error(e);
@@ -406,7 +412,10 @@ export default function Residents() {
     }
   };
 
-  const pendingRequests = onboardingRequests.filter(r => r.status === 'Pending');
+  const pendingRequests = onboardingRequests.filter(r => {
+    const s = String(r.status ?? '').toLowerCase();
+    return s === 'pending' || s === '0';
+  });
 
   const openApproveModal = (req: any) => {
     setApprovingRequest(req);

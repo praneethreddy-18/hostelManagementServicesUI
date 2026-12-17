@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '../config/api';
 import { useEffect, useState } from 'react';
-import { Users, Home, Grid, CreditCard, Activity, ArrowUpRight, LogOut, Building2, BedDouble, Sparkles, Crown, Wrench, UtensilsCrossed, UserCog, Edit3, Lock, Menu, X } from 'lucide-react';
+import { Users, Home, Grid, CreditCard, Activity, ArrowUpRight, LogOut, Building2, BedDouble, Sparkles, Crown, Wrench, UtensilsCrossed, UserCog, Edit3, Lock, Menu, X, Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Hostels from './Hostels';
 import RoomsBeds from './RoomsBeds';
@@ -27,6 +27,8 @@ export default function Dashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [selectedResident, setSelectedResident] = useState<any | null>(null);
+  const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
+  const [residentsInitialTab, setResidentsInitialTab] = useState<'residents' | 'pending'>('residents');
   const [profileForm, setProfileForm] = useState({ fullName: '', phoneNumber: '' });
   const [profileErrors, setProfileErrors] = useState<{ fullName?: string }>({});
   const [savingProfile, setSavingProfile] = useState(false);
@@ -99,6 +101,21 @@ export default function Dashboard() {
       .then(hostels => {
         if (Array.isArray(hostels) && hostels.length > 0) {
           setActiveHostel(hostels[0]);
+          fetch(`${API_BASE_URL}/api/Onboarding/hostel/${hostels[0].id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+            .then(r => r.ok ? r.json() : [])
+            .then(reqs => {
+              if (Array.isArray(reqs)) {
+                setPendingApprovalCount(
+                  reqs.filter((x: any) => {
+                    const s = String(x.status ?? '').toLowerCase();
+                    return s === 'pending' || s === '0';
+                  }).length
+                );
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(err => console.error(err));
@@ -204,6 +221,9 @@ export default function Dashboard() {
   };
 
   const selectTab = (tab: string) => {
+    if (tab === 'Residents') {
+      setResidentsInitialTab('residents');
+    }
     setActiveTab(tab);
     setSidebarOpen(false);
   };
@@ -251,7 +271,7 @@ export default function Dashboard() {
           <SidebarItem icon={<Home size={18} />} label="Hostels" active={activeTab === 'Hostels'} onClick={() => selectTab('Hostels')} />
           <SidebarItem icon={<Sparkles size={18} color="#10b981" />} label="Facilities & Rules" active={activeTab === 'Facilities & Rules'} onClick={() => selectTab('Facilities & Rules')} />
           <SidebarItem icon={<Grid size={18} />} label="Rooms & Beds" active={activeTab === 'Rooms & Beds'} onClick={() => selectTab('Rooms & Beds')} />
-          <SidebarItem icon={<Users size={18} />} label="Residents" active={activeTab === 'Residents'} onClick={() => selectTab('Residents')} />
+          <SidebarItem icon={<Users size={18} />} label="Residents" active={activeTab === 'Residents'} badge={pendingApprovalCount} onClick={() => selectTab('Residents')} />
           <SidebarItem icon={<CreditCard size={18} />} label="Billing" active={activeTab === 'Billing'} onClick={() => selectTab('Billing')} />
           <SidebarItem icon={<UtensilsCrossed size={18} color="#f97316" />} label="Mess & Food Tracker" active={activeTab === 'Mess & Food Tracker'} onClick={() => selectTab('Mess & Food Tracker')} />
           <SidebarItem icon={<Wrench size={18} color="#ef4444" />} label="Maintenance & Tickets" active={activeTab === 'Maintenance & Tickets'} onClick={() => selectTab('Maintenance & Tickets')} />
@@ -360,6 +380,50 @@ export default function Dashboard() {
               </div>
             </div>
 
+            {/* Pending QR Onboarding Banner */}
+            {pendingApprovalCount > 0 && (
+              <div
+                className="glass-panel animate-fade-in"
+                style={{
+                  padding: '14px 20px',
+                  marginBottom: 24,
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  background: 'rgba(245, 158, 11, 0.08)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 14,
+                  flexWrap: 'wrap'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(245, 158, 11, 0.16)', color: '#fbbf24', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Clock size={18} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 700, color: '#fef3c7', fontSize: '0.95rem' }}>
+                      {pendingApprovalCount} Pending Resident Onboarding {pendingApprovalCount === 1 ? 'Request' : 'Requests'}
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      Residents submitted the QR registration form and are waiting for your approval &amp; bed assignment.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '9px 18px', fontSize: '0.86rem' }}
+                  onClick={() => {
+                    setResidentsInitialTab('pending');
+                    setActiveTab('Residents');
+                    setSidebarOpen(false);
+                  }}
+                >
+                  Review &amp; Approve
+                </button>
+              </div>
+            )}
+
             {/* Stats Grid */}
             <div className="responsive-grid-sm" style={{ marginBottom: 34 }}>
               <StatCard
@@ -446,7 +510,7 @@ export default function Dashboard() {
         {activeTab === 'Hostels' && <Hostels />}
         {activeTab === 'Facilities & Rules' && <FacilitiesAndRules />}
         {activeTab === 'Rooms & Beds' && <RoomsBeds />}
-        {activeTab === 'Residents' && <Residents />}
+        {activeTab === 'Residents' && <Residents initialSubTab={residentsInitialTab} />}
         {activeTab === 'Billing' && <Billing />}
         {activeTab === 'Mess & Food Tracker' && <div className="page-container"><MessHeadcount /></div>}
         {activeTab === 'Maintenance & Tickets' && <MaintenanceTickets />}
@@ -599,7 +663,7 @@ export default function Dashboard() {
   );
 }
 
-function SidebarItem({ icon, label, active = false, onClick }: { icon: React.ReactNode, label: string, active?: boolean, onClick?: () => void }) {
+function SidebarItem({ icon, label, active = false, badge = 0, onClick }: { icon: React.ReactNode, label: string, active?: boolean, badge?: number, onClick?: () => void }) {
   return (
     <div 
       onClick={onClick}
@@ -624,7 +688,20 @@ function SidebarItem({ icon, label, active = false, onClick }: { icon: React.Rea
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 20, flexShrink: 0 }}>
         {icon}
       </div>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>{label}</span>
+      {badge > 0 && (
+        <span style={{
+          background: '#f59e0b',
+          color: '#0f172a',
+          fontSize: '0.7rem',
+          fontWeight: 800,
+          padding: '2px 7px',
+          borderRadius: 999,
+          lineHeight: 1.2
+        }}>
+          {badge}
+        </span>
+      )}
     </div>
   );
 }
