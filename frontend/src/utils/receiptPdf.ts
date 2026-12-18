@@ -12,6 +12,8 @@ export interface ReceiptData {
   finalAmount: number;
   paidDate?: string;
   dueDate: string;
+  billingPeriodStart?: string;
+  billingPeriodEnd?: string;
   status?: string;
 }
 
@@ -36,7 +38,19 @@ export function generateReceiptPdf(data: ReceiptData): jsPDF {
     ? new Date(data.paidDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
     : new Date().toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
 
-  const billingPeriod = new Date(data.dueDate).toLocaleString('default', { month: 'long', year: 'numeric' });
+  const fmtDate = (d: Date) =>
+    d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const periodStart = data.billingPeriodStart ? new Date(data.billingPeriodStart) : new Date(data.dueDate);
+  const periodEnd = data.billingPeriodEnd
+    ? new Date(data.billingPeriodEnd)
+    : (() => {
+        const d = new Date(periodStart);
+        const anchorDay = d.getUTCDate() || d.getDate();
+        const nextFirst = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+        const maxDays = new Date(Date.UTC(nextFirst.getUTCFullYear(), nextFirst.getUTCMonth() + 1, 0)).getUTCDate();
+        return new Date(Date.UTC(nextFirst.getUTCFullYear(), nextFirst.getUTCMonth(), Math.min(anchorDay, maxDays)));
+      })();
+  const billingPeriod = `${fmtDate(periodStart)} to ${fmtDate(periodEnd)}`;
   const hostelName = (data.hostelName || 'Hostel Residence').trim();
 
   // 1. Top Accent Bar
@@ -119,7 +133,8 @@ export function generateReceiptPdf(data: ReceiptData): jsPDF {
   doc.setFontSize(9.5);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
   doc.text(`Paid Date: ${paidDateFormatted}`, 113, 69);
-  doc.text(`Billing Cycle: ${billingPeriod}`, 113, 75);
+  doc.setFontSize(8.5);
+  doc.text(`Stay Period: ${billingPeriod}`, 113, 75, { maxWidth: 74 });
 
   // 4. Line Items Table
   const tableStartY = 90;
@@ -143,7 +158,8 @@ export function generateReceiptPdf(data: ReceiptData): jsPDF {
   doc.setFontSize(9);
   doc.setTextColor(mutedTextColor[0], mutedTextColor[1], mutedTextColor[2]);
   doc.text(`${hostelName} — ${roomInfo}`, 26, rowY + 5);
-  doc.text(billingPeriod, 112, rowY);
+  doc.setFontSize(8.5);
+  doc.text(billingPeriod, 112, rowY, { maxWidth: 42 });
 
   const baseAmount = Number(data.amount || data.finalAmount || 0);
   doc.setFont('helvetica', 'bold');

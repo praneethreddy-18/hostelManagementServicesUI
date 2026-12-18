@@ -225,14 +225,7 @@ export default function ResidentDetailModal({
           </button>
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(220px, 250px) 1fr',
-            gap: 28,
-            alignItems: 'start'
-          }}
-        >
+        <div className="resident-detail-grid">
           {/* Left Column: Elaborate Photo + Status + Actions */}
           <div
             style={{

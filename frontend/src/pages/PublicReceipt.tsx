@@ -77,8 +77,11 @@ export default function PublicReceipt() {
 
   const receiptNo = receipt.receiptNumber || `REC-${(receipt.paymentId || '').substring(0, 8).toUpperCase()}`;
   const paidDateFormatted = receipt.paidDate
-    ? new Date(receipt.paidDate).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
+    ? new Date(receipt.paidDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
     : 'Verified';
+  const stayPeriodLabel = receipt.billingPeriodStart && receipt.billingPeriodEnd
+    ? `${new Date(receipt.billingPeriodStart).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} to ${new Date(receipt.billingPeriodEnd).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+    : null;
   const hostelName = receipt.hostelName || 'Hostel Residence';
 
   return (
@@ -147,6 +150,11 @@ export default function PublicReceipt() {
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
               <Calendar size={14} /> Paid on {paidDateFormatted}
             </div>
+            {stayPeriodLabel && (
+              <div style={{ fontSize: '0.84rem', color: '#c7d2fe', fontWeight: 600, marginTop: 4 }}>
+                Stay Period: {stayPeriodLabel}
+              </div>
+            )}
           </div>
 
           {/* Round PAID Seal Stamp */}

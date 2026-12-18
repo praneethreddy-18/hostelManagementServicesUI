@@ -258,7 +258,7 @@ export default function PublicJoin() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="glass-panel" style={{ padding: 28 }} noValidate>
+      <form onSubmit={handleSubmit} className="glass-panel public-join-card" style={{ padding: 28 }} noValidate>
         <h2 style={{ fontSize: '1.3rem', marginBottom: 18 }}>1. Verify Your Email (OTP)</h2>
 
         {devCodeHint && (
@@ -298,8 +298,8 @@ export default function PublicJoin() {
         {otpSent && !verificationToken && (
           <div className="input-group">
             <label>Enter 6-Digit Email OTP</label>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div style={{ position: 'relative', flex: 1 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
                 <div style={{ position: 'absolute', top: 14, left: 14, color: 'var(--text-secondary)' }}><KeyRound size={18} /></div>
                 <input
                   type="text"

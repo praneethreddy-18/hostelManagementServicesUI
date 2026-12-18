@@ -114,6 +114,8 @@ a {
   transition: var(--transition-smooth);
   border: none;
   outline: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .btn:disabled {
@@ -687,6 +689,32 @@ select.input-field option {
 
   .page-container {
     padding: 20px 16px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .resident-detail-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-responsive th,
+  .table-responsive td {
+    padding: 12px 14px !important;
+    font-size: 0.85rem;
+  }
+
+  .input-field {
+    font-size: 16px;
+  }
+
+  .btn {
+    min-height: 42px;
   }
 
   .page-header {
@@ -723,8 +751,11 @@ select.input-field option {
   .modal-card-sm,
   .modal-card-lg {
     padding: 22px 18px;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
     border-radius: 18px;
     max-height: 92vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .auth-card {
@@ -809,6 +840,21 @@ select.input-field option {
   .tabs-scroll > * {
     flex-shrink: 0;
   }
+
+  .public-join-card {
+    padding: 20px 16px !important;
+  }
+
+  .glass-panel {
+    border-radius: 14px;
+  }
+}
+
+.resident-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 250px) 1fr;
+  gap: 28px;
+  align-items: start;
 }
 
 /* ---------------------------------------------------------

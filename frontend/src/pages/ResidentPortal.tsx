@@ -24,6 +24,7 @@ export default function ResidentPortal() {
   const [submittingComplaint, setSubmittingComplaint] = useState(false);
   const [meals, setMeals] = useState<{ breakfast: boolean; lunch: boolean; dinner: boolean } | null>(null);
   const [updatingMeal, setUpdatingMeal] = useState(false);
+  const [payModal, setPayModal] = useState<{ payment: any; months: 1 | 2 | 3; submitting: boolean } | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -183,39 +184,48 @@ export default function ResidentPortal() {
     }
   };
 
-  const handlePay = async (paymentId: string) => {
-    const ok = await confirm({
-      title: 'Confirm Rent Payment',
-      description: 'Proceed to mark this hostel invoice as paid and generate your official receipt?',
-      confirmText: 'Complete Payment',
-      cancelText: 'Cancel',
-      variant: 'primary',
-      onConfirm: async () => {
-        try {
-          const res = await fetch(`${API_BASE_URL}/api/Payments/${paymentId}/pay`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${localStorage.getItem('token')}`
-            }
-          });
+  const handlePay = (payment: any) => {
+    setPayModal({ payment, months: 1, submitting: false });
+  };
 
-          if (!res.ok) {
-            const parsed = await parseApiError(res, 'Payment processing failed. Please try again.');
-            toast.error(parsed.message, 'Payment Failed');
-            throw new Error(parsed.message);
-          }
-          await fetchData();
-        } catch (err: unknown) {
-          if (err instanceof TypeError) {
-            toast.error(formatNetworkError(err, 'Network error while processing payment.'), 'Network Error');
-          }
-          throw err;
-        }
+  const computeAdvanceEndDate = (startDateStr: string, months: number) => {
+    const start = new Date(startDateStr);
+    const anchorDay = start.getUTCDate() || start.getDate();
+    const targetMonthFirst = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months, 1));
+    const maxDays = new Date(Date.UTC(targetMonthFirst.getUTCFullYear(), targetMonthFirst.getUTCMonth() + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(targetMonthFirst.getUTCFullYear(), targetMonthFirst.getUTCMonth(), Math.min(anchorDay, maxDays)));
+  };
+
+  const submitResidentPayment = async () => {
+    if (!payModal) return;
+    const { payment, months } = payModal;
+    setPayModal(prev => (prev ? { ...prev, submitting: true } : null));
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/Payments/pay/${payment.paymentId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({ months })
+      });
+
+      if (!res.ok) {
+        const parsed = await parseApiError(res, 'Payment processing failed. Please try again.');
+        toast.error(parsed.message, 'Payment Failed');
+        setPayModal(prev => (prev ? { ...prev, submitting: false } : null));
+        return;
       }
-    });
 
-    if (ok) {
-      toast.success('Payment successful! Your official receipt is now available.', 'Payment Confirmed');
+      setPayModal(null);
+      await fetchData();
+      toast.success(
+        `Payment for ${months} ${months === 1 ? 'month' : 'months'} successful! Your official receipt is now available.`,
+        'Payment Confirmed'
+      );
+    } catch (err: unknown) {
+      toast.error(formatNetworkError(err, 'Network error while processing payment.'), 'Network Error');
+      setPayModal(prev => (prev ? { ...prev, submitting: false } : null));
     }
   };
 
@@ -556,6 +566,7 @@ export default function ResidentPortal() {
                   <tr>
                     <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Description</th>
                     <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Amount</th>
+                    <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Billing Cycle</th>
                     <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Due Date</th>
                     <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Status</th>
                     <th style={{ padding: '16px', fontWeight: 500, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>Action</th>
@@ -563,26 +574,56 @@ export default function ResidentPortal() {
                 </thead>
                 <tbody>
                   {payments.length === 0 ? (
-                    <tr><td colSpan={5} style={{ padding: 40, textAlign: 'center', color: 'var(--text-secondary)' }}>No payments found on your account.</td></tr>
+                    <tr><td colSpan={6} style={{ padding: 40, textAlign: 'center', color: 'var(--text-secondary)' }}>No payments found on your account.</td></tr>
                   ) : (
-                    payments.map(p => (
+                    payments.map(p => {
+                      const todayStart = new Date();
+                      todayStart.setHours(0, 0, 0, 0);
+                      const overdue = p.status !== 'Paid' && new Date(p.dueDate) < todayStart;
+                      const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+                      const cycleLabel = p.billingPeriodStart && p.billingPeriodEnd
+                        ? `${fmt(p.billingPeriodStart)} → ${fmt(p.billingPeriodEnd)}`
+                        : fmt(p.dueDate);
+                      return (
                       <tr key={p.paymentId} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                         <td style={{ padding: '16px', fontWeight: 500 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{ width: 8, height: 8, borderRadius: '50%', background: p.status === 'Paid' ? '#10b981' : '#f59e0b' }} />
-                            Hostel Rent
+                            <div style={{ width: 8, height: 8, borderRadius: '50%', background: p.status === 'Paid' ? '#10b981' : overdue ? '#ef4444' : '#f59e0b' }} />
+                            <span>Hostel Rent</span>
                           </div>
                         </td>
-                        <td style={{ padding: '16px', fontWeight: 600 }}>${p.finalAmount}</td>
-                        <td style={{ padding: '16px', color: 'var(--text-secondary)' }}>{new Date(p.dueDate).toLocaleDateString()}</td>
+                        <td style={{ padding: '16px', fontWeight: 600 }}>₹{p.finalAmount}</td>
                         <td style={{ padding: '16px' }}>
-                          <span style={{ padding: '4px 10px', borderRadius: 100, fontSize: '0.8rem', fontWeight: 600, background: p.status === 'Paid' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)', color: p.status === 'Paid' ? '#10b981' : '#f59e0b' }}>
-                            {p.status}
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '5px 10px',
+                            borderRadius: 8,
+                            background: 'rgba(99, 102, 241, 0.12)',
+                            border: '1px solid rgba(99, 102, 241, 0.25)',
+                            color: '#c7d2fe',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {cycleLabel}
+                          </span>
+                        </td>
+                        <td style={{ padding: '16px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{fmt(p.dueDate)}</td>
+                        <td style={{ padding: '16px' }}>
+                          <span style={{
+                            padding: '4px 10px',
+                            borderRadius: 100,
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            background: p.status === 'Paid' ? 'rgba(16,185,129,0.1)' : overdue ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.1)',
+                            color: p.status === 'Paid' ? '#10b981' : overdue ? '#f87171' : '#f59e0b'
+                          }}>
+                            {overdue ? 'Overdue' : p.status}
                           </span>
                         </td>
                         <td style={{ padding: '16px' }}>
                           {p.status !== 'Paid' ? (
-                            <button className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.85rem' }} onClick={() => handlePay(p.paymentId)}>
+                            <button className="btn btn-primary" style={{ padding: '6px 14px', fontSize: '0.85rem' }} onClick={() => handlePay(p)}>
                               Pay Now
                             </button>
                           ) : (
@@ -592,7 +633,8 @@ export default function ResidentPortal() {
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -974,6 +1016,79 @@ export default function ResidentPortal() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {payModal && (
+        <div className="modal-overlay" style={{ zIndex: 210 }}>
+          <div className="glass-panel animate-fade-in modal-card-sm" style={{ maxWidth: 460 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1.2rem' }}>Pay Hostel Rent</h3>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Choose 1 month or pay up to 3 months in advance</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayModal(null)}
+                disabled={payModal.submitting}
+                className="btn-glass"
+                style={{ width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 18 }}>
+              {([1, 2, 3] as const).map(m => {
+                const active = payModal.months === m;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPayModal(prev => (prev ? { ...prev, months: m } : null))}
+                    style={{
+                      padding: '12px 8px',
+                      borderRadius: 12,
+                      border: active ? '1.5px solid #818cf8' : '1px solid rgba(255,255,255,0.1)',
+                      background: active ? 'rgba(99, 102, 241, 0.2)' : 'rgba(255,255,255,0.03)',
+                      color: active ? '#fff' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{m} {m === 1 ? 'Month' : 'Months'}</div>
+                    <div style={{ fontSize: '0.78rem', color: active ? '#c7d2fe' : 'var(--text-secondary)', marginTop: 2 }}>
+                      ₹{payModal.payment.finalAmount * m}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ padding: 14, borderRadius: 12, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', marginBottom: 20, fontSize: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Covered Billing Cycle</span>
+                <strong style={{ color: '#c7d2fe' }}>
+                  {new Date(payModal.payment.billingPeriodStart || payModal.payment.dueDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  {' → '}
+                  {computeAdvanceEndDate(payModal.payment.billingPeriodStart || payModal.payment.dueDate, payModal.months).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>Total Amount</span>
+                <strong style={{ color: '#10b981', fontSize: '1.05rem' }}>₹{payModal.payment.finalAmount * payModal.months}</strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button type="button" className="btn btn-glass" style={{ flex: 1 }} onClick={() => setPayModal(null)} disabled={payModal.submitting}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={submitResidentPayment} disabled={payModal.submitting}>
+                {payModal.submitting ? 'Processing...' : `Pay ₹${payModal.payment.finalAmount * payModal.months}`}
+              </button>
+            </div>
           </div>
         </div>
       )}
