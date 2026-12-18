@@ -23,7 +23,11 @@ const initialResidentForm = () => ({
   occupation: '',
   permanentAddress: '',
   guardianName: '',
-  guardianPhone: ''
+  guardianPhone: '',
+  fatherName: '',
+  fatherMobile: '',
+  motherName: '',
+  motherMobile: ''
 });
 
 const maskAadhar = (aadhar?: string) => {
@@ -255,6 +259,10 @@ export default function Residents({ initialSubTab = 'residents' }: { initialSubT
     if (formData.occupation.trim().length < 2) errs.occupation = 'Occupation or college is required.';
     if (formData.guardianName.trim().length < 2) errs.guardianName = 'Guardian name is required.';
     if (formData.guardianPhone.replace(/\D/g, '').length < 7) errs.guardianPhone = 'Please enter a valid guardian phone number.';
+    if (formData.fatherName.trim().length < 2) errs.fatherName = 'Father name is required.';
+    if (formData.fatherMobile.replace(/\D/g, '').length < 7) errs.fatherMobile = 'Please enter a valid father mobile number.';
+    if (formData.motherName.trim().length < 2) errs.motherName = 'Mother name is required.';
+    if (formData.motherMobile.replace(/\D/g, '').length < 7) errs.motherMobile = 'Please enter a valid mother mobile number.';
     if (formData.permanentAddress.trim().length < 5) errs.permanentAddress = 'Permanent address must be at least 5 characters.';
     if (!formData.aadharFrontImageUrl) errs.aadharFrontImageUrl = 'Please upload the Aadhar front image.';
     if (!formData.aadharBackImageUrl) errs.aadharBackImageUrl = 'Please upload the Aadhar back image.';
@@ -572,7 +580,13 @@ export default function Residents({ initialSubTab = 'residents' }: { initialSubT
                     <td style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
                       <div>{req.email}</div>
                       <div>{req.phoneNumber}</div>
-                      <div style={{ fontSize: '0.76rem', opacity: 0.8 }}>Guardian: {req.guardianName} ({req.guardianPhone})</div>
+                      <div style={{ fontSize: '0.76rem', opacity: 0.85 }}>Guardian: {req.guardianName} ({req.guardianPhone})</div>
+                      {(req.fatherName || req.fatherMobile) && (
+                        <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>Father: {req.fatherName || '-'} ({req.fatherMobile || '-'})</div>
+                      )}
+                      {(req.motherName || req.motherMobile) && (
+                        <div style={{ fontSize: '0.75rem', opacity: 0.8 }}>Mother: {req.motherName || '-'} ({req.motherMobile || '-'})</div>
+                      )}
                     </td>
                     <td style={{ padding: '16px 24px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
                       <div style={{ fontWeight: 500, color: '#e2e8f0' }}>{maskAadhar(req.aadharNumber)}</div>
@@ -1088,6 +1102,70 @@ export default function Residents({ initialSubTab = 'residents' }: { initialSubT
                     minLength={7}
                   />
                   <InlineError message={addErrors.guardianPhone} />
+                </div>
+                <div className="input-group">
+                  <label>Father Name</label>
+                  <input
+                    type="text"
+                    className={`input-field ${addErrors.fatherName ? 'input-invalid' : ''}`}
+                    placeholder="Father full name"
+                    value={formData.fatherName}
+                    onChange={e => {
+                      setFormData({ ...formData, fatherName: e.target.value });
+                      if (addErrors.fatherName) setAddErrors(prev => ({ ...prev, fatherName: '' }));
+                    }}
+                    required
+                    minLength={2}
+                  />
+                  <InlineError message={addErrors.fatherName} />
+                </div>
+                <div className="input-group">
+                  <label>Father Mobile Number</label>
+                  <input
+                    type="text"
+                    className={`input-field ${addErrors.fatherMobile ? 'input-invalid' : ''}`}
+                    placeholder="Father mobile"
+                    value={formData.fatherMobile}
+                    onChange={e => {
+                      setFormData({ ...formData, fatherMobile: e.target.value });
+                      if (addErrors.fatherMobile) setAddErrors(prev => ({ ...prev, fatherMobile: '' }));
+                    }}
+                    required
+                    minLength={7}
+                  />
+                  <InlineError message={addErrors.fatherMobile} />
+                </div>
+                <div className="input-group">
+                  <label>Mother Name</label>
+                  <input
+                    type="text"
+                    className={`input-field ${addErrors.motherName ? 'input-invalid' : ''}`}
+                    placeholder="Mother full name"
+                    value={formData.motherName}
+                    onChange={e => {
+                      setFormData({ ...formData, motherName: e.target.value });
+                      if (addErrors.motherName) setAddErrors(prev => ({ ...prev, motherName: '' }));
+                    }}
+                    required
+                    minLength={2}
+                  />
+                  <InlineError message={addErrors.motherName} />
+                </div>
+                <div className="input-group">
+                  <label>Mother Mobile Number</label>
+                  <input
+                    type="text"
+                    className={`input-field ${addErrors.motherMobile ? 'input-invalid' : ''}`}
+                    placeholder="Mother mobile"
+                    value={formData.motherMobile}
+                    onChange={e => {
+                      setFormData({ ...formData, motherMobile: e.target.value });
+                      if (addErrors.motherMobile) setAddErrors(prev => ({ ...prev, motherMobile: '' }));
+                    }}
+                    required
+                    minLength={7}
+                  />
+                  <InlineError message={addErrors.motherMobile} />
                 </div>
               </div>
 

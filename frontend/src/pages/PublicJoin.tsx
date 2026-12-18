@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Building2,
@@ -9,7 +9,9 @@ import {
   ShieldAlert,
   Sparkles,
   User,
-  Upload
+  Upload,
+  X,
+  FileText
 } from 'lucide-react';
 import { API_BASE_URL } from '../config/api';
 import Logo from '../components/Logo';
@@ -66,11 +68,35 @@ export default function PublicJoin() {
     permanentAddress: '',
     guardianName: '',
     guardianPhone: '',
+    fatherName: '',
+    fatherMobile: '',
+    motherName: '',
+    motherMobile: '',
     preferredMoveInDate: new Date().toISOString().split('T')[0],
     termsAccepted: false
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [scrolledToEnd, setScrolledToEnd] = useState(false);
+  const termsScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const checkTermsScrollEnd = () => {
+    const el = termsScrollRef.current;
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 12) {
+      setScrolledToEnd(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!showTermsModal) return;
+    setScrolledToEnd(false);
+    const timer = window.setTimeout(() => {
+      checkTermsScrollEnd();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [showTermsModal]);
 
   useEffect(() => {
     if (!hostelId) return;
@@ -160,6 +186,10 @@ export default function PublicJoin() {
     if (form.permanentAddress.trim().length < 5) next.permanentAddress = 'Permanent address is required.';
     if (form.guardianName.trim().length < 2) next.guardianName = 'Guardian name is required.';
     if (form.guardianPhone.replace(/\D/g, '').length < 7) next.guardianPhone = 'Valid guardian phone is required.';
+    if (form.fatherName.trim().length < 2) next.fatherName = 'Father name is required.';
+    if (form.fatherMobile.replace(/\D/g, '').length < 7) next.fatherMobile = 'Valid father mobile number is required.';
+    if (form.motherName.trim().length < 2) next.motherName = 'Mother name is required.';
+    if (form.motherMobile.replace(/\D/g, '').length < 7) next.motherMobile = 'Valid mother mobile number is required.';
     if (!form.termsAccepted) next.termsAccepted = 'You must accept the hostel Terms & Conditions.';
 
     setErrors(next);
@@ -396,6 +426,26 @@ export default function PublicJoin() {
             <InlineError message={errors.guardianPhone} />
           </div>
           <div className="input-group">
+            <label>Father Name</label>
+            <input className={`input-field ${errors.fatherName ? 'input-invalid' : ''}`} value={form.fatherName} onChange={e => setForm({ ...form, fatherName: e.target.value })} />
+            <InlineError message={errors.fatherName} />
+          </div>
+          <div className="input-group">
+            <label>Father Mobile Number</label>
+            <input className={`input-field ${errors.fatherMobile ? 'input-invalid' : ''}`} value={form.fatherMobile} onChange={e => setForm({ ...form, fatherMobile: e.target.value })} />
+            <InlineError message={errors.fatherMobile} />
+          </div>
+          <div className="input-group">
+            <label>Mother Name</label>
+            <input className={`input-field ${errors.motherName ? 'input-invalid' : ''}`} value={form.motherName} onChange={e => setForm({ ...form, motherName: e.target.value })} />
+            <InlineError message={errors.motherName} />
+          </div>
+          <div className="input-group">
+            <label>Mother Mobile Number</label>
+            <input className={`input-field ${errors.motherMobile ? 'input-invalid' : ''}`} value={form.motherMobile} onChange={e => setForm({ ...form, motherMobile: e.target.value })} />
+            <InlineError message={errors.motherMobile} />
+          </div>
+          <div className="input-group">
             <label>Preferred Move-in Date</label>
             <input type="date" className="input-field" value={form.preferredMoveInDate} onChange={e => setForm({ ...form, preferredMoveInDate: e.target.value })} />
           </div>
@@ -423,21 +473,35 @@ export default function PublicJoin() {
         </div>
 
         {/* Terms & Conditions */}
-        <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.025)', border: '1px solid rgba(255,255,255,0.08)', marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--accent-secondary)', marginBottom: 8 }}>
-            <ShieldAlert size={16} /> Hostel Terms &amp; Conditions
+        <div style={{ padding: 16, borderRadius: 12, background: 'rgba(255,255,255,0.025)', border: errors.termsAccepted ? '1px solid rgba(239,68,68,0.5)' : '1px solid rgba(255,255,255,0.08)', marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: 'var(--accent-secondary)' }}>
+              <ShieldAlert size={16} /> Hostel Terms &amp; Conditions
+            </div>
+            {form.termsAccepted ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', fontWeight: 700, color: '#10b981', background: 'rgba(16,185,129,0.12)', padding: '4px 10px', borderRadius: 999 }}>
+                <CheckCircle2 size={13} /> Read &amp; Accepted
+              </span>
+            ) : (
+              <span style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: 600 }}>
+                Required — read till end
+              </span>
+            )}
           </div>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', whiteSpace: 'pre-line', maxHeight: 140, overflowY: 'auto', margin: '0 0 12px' }}>
-            {hostel.termsAndConditions || 'Standard hostel rules and monthly rent policies apply.'}
+
+          <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>
+            You must open and read the complete Hostel Terms &amp; Conditions till the end before submitting your registration.
           </p>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600 }}>
-            <input
-              type="checkbox"
-              checked={form.termsAccepted}
-              onChange={e => setForm({ ...form, termsAccepted: e.target.checked })}
-            />
-            I have read and accept the Hostel Terms &amp; Conditions
-          </label>
+
+          <button
+            type="button"
+            className={form.termsAccepted ? 'btn btn-glass' : 'btn btn-primary'}
+            style={{ width: '100%', justifyContent: 'center', gap: 8 }}
+            onClick={() => setShowTermsModal(true)}
+          >
+            <FileText size={16} />
+            {form.termsAccepted ? 'Review Terms & Conditions' : 'Read & Accept Terms & Conditions'}
+          </button>
           <InlineError message={errors.termsAccepted} />
         </div>
 
@@ -445,6 +509,85 @@ export default function PublicJoin() {
           {submitting ? 'Submitting Request...' : 'Submit Onboarding Request'}
         </button>
       </form>
+
+      {/* Terms & Conditions Scroll-to-End Popup Modal */}
+      {showTermsModal && (
+        <div className="modal-overlay" style={{ zIndex: 230 }}>
+          <div className="glass-panel animate-fade-in modal-card" style={{ maxWidth: 560, display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(236,72,153,0.14)', color: 'var(--accent-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ShieldAlert size={20} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.15rem' }}>Hostel Terms &amp; Conditions</h3>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{hostel.name}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="btn-glass"
+                style={{ width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8 }}
+                aria-label="Close terms popup"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div
+              ref={termsScrollRef}
+              onScroll={checkTermsScrollEnd}
+              style={{
+                maxHeight: '50vh',
+                overflowY: 'auto',
+                padding: '16px',
+                borderRadius: 12,
+                background: 'rgba(11, 17, 32, 0.72)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                color: '#e2e8f0',
+                fontSize: '0.88rem',
+                lineHeight: 1.65,
+                whiteSpace: 'pre-line',
+                marginBottom: 14,
+                WebkitOverflowScrolling: 'touch'
+              }}
+            >
+              {hostel.termsAndConditions?.trim() || 'Standard hostel rules, monthly rent due dates, visitor timings, and security deposit policies apply.'}
+            </div>
+
+            {!scrolledToEnd && (
+              <div style={{ fontSize: '0.78rem', color: '#fbbf24', marginBottom: 12, textAlign: 'center', fontWeight: 600 }}>
+                Please scroll down to the end of the Terms &amp; Conditions to accept.
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-glass"
+                style={{ flex: 1 }}
+                onClick={() => setShowTermsModal(false)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                disabled={!scrolledToEnd}
+                onClick={() => {
+                  setForm(prev => ({ ...prev, termsAccepted: true }));
+                  setErrors(prev => ({ ...prev, termsAccepted: '' }));
+                  setShowTermsModal(false);
+                }}
+              >
+                <CheckCircle2 size={16} /> I Agree &amp; Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -366,6 +366,16 @@ export default function ResidentDetailModal({
                 label="Guardian"
                 value={resident?.guardianName ? `${resident.guardianName} (${resident.guardianPhone || 'N/A'})` : '-'}
               />
+              <DetailBlock
+                icon={<Users size={14} />}
+                label="Father"
+                value={resident?.fatherName ? `${resident.fatherName} (${resident.fatherMobile || 'N/A'})` : '-'}
+              />
+              <DetailBlock
+                icon={<Users size={14} />}
+                label="Mother"
+                value={resident?.motherName ? `${resident.motherName} (${resident.motherMobile || 'N/A'})` : '-'}
+              />
             </div>
 
             <DetailBlock icon={<MapPin size={14} />} label="Permanent Address" value={resident?.permanentAddress} />
